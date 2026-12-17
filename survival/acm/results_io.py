@@ -1,0 +1,364 @@
+"""Upsert survival analysis summary tables into ./results/."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pandas as pd
+
+HERE = Path(__file__).resolve().parent
+RESULTS_DIR = HERE / "results"
+
+DEFAULT_KEYS = ("acc_family", "covar_set")
+
+C_INDEX_COLS = [
+    "acc_family",
+    "covar_set",
+    "predictor",
+    "statistic_group",
+    "c_index",
+    "c_index_lcl",
+    "c_index_ucl",
+    "optimism",
+    "c_index_corrected",
+    "delta_c",
+    "delta_lcl",
+    "delta_ucl",
+    "boot_p",
+    "optimism_delta",
+    "delta_c_corrected",
+    "delta_corr_lcl",
+    "delta_corr_ucl",
+    "n",
+    "n_events",
+    "n_boot",
+    "seed",
+    "lambda",
+]
+
+NESTED_HR_COLS = [
+    "acc_family",
+    "covar_set",
+    "predictor",
+    "statistic_group",
+    "hr_per_sd",
+    "hr_lcl",
+    "hr_ucl",
+    "p_value",
+    "n",
+    "n_events",
+    "n_boot",
+    "seed",
+    "lambda",
+]
+
+IDI_NRI_COLS = [
+    "acc_family",
+    "covar_set",
+    "predictor",
+    "statistic_group",
+    "metric",
+    "estimate",
+    "lcl",
+    "ucl",
+    "boot_p",
+    "optimism",
+    "estimate_corrected",
+    "corrected_lcl",
+    "corrected_ucl",
+    "n",
+    "n_events",
+    "n_boot",
+    "seed",
+    "lambda",
+]
+
+CALIBRATION_COLS = [
+    "acc_family",
+    "covar_set",
+    "predictor",
+    "statistic_group",
+    "n_groups",
+    "chi2",
+    "df",
+    "p",
+    "n_groups_used",
+    "n",
+    "n_events",
+    "n_boot",
+    "seed",
+    "lambda",
+]
+
+
+def infer_statistic_group(predictor: str) -> str:
+    """Map a raw predictor name to a canonical statistic_group role."""
+    if predictor == "baseline":
+        return "baseline"
+    p = predictor.lower()
+    if p.startswith("mean_daily") or p.startswith("mean_"):
+        return "mean"
+    if "peak_30" in p:
+        return "peak30"
+    if p.endswith("_p100") or p.startswith("max_") or p == "max":
+        return "max"
+    for pct in ("p70", "p75", "p80", "p85", "p90", "p95", "p99"):
+        if p == pct or p.endswith("_" + pct):
+            return pct
+    if p == "steps_500":
+        return "steps_500"
+    return predictor
+
+
+def statistic_group_map(predictors) -> dict:
+    return {p: infer_statistic_group(p) for p in predictors}
+
+
+def predictor_from_model(model: str) -> str:
+    if model == "baseline":
+        return "baseline"
+    if isinstance(model, str) and model.startswith("baseline + "):
+        return model[len("baseline + ") :]
+    return str(model)
+
+
+def upsert_results(df: pd.DataFrame, filename: str, keys=DEFAULT_KEYS) -> Path:
+    """Drop existing rows matching keys, append df, write CSV under results/."""
+    RESULTS_DIR.mkdir(parents=True, exist_ok=True)
+    path = RESULTS_DIR / filename
+    new = df.copy()
+    key_list = list(keys)
+    for k in key_list:
+        if k not in new.columns:
+            raise KeyError(f"upsert key {k!r} missing from frame for {filename}")
+
+    if path.exists():
+        old = pd.read_csv(path)
+        old_keys = old[key_list].astype(str).apply(tuple, axis=1)
+        new_keys = set(new[key_list].astype(str).apply(tuple, axis=1))
+        combined = pd.concat(
+            [old.loc[~old_keys.isin(new_keys)], new], ignore_index=True
+        )
+    else:
+        combined = new
+
+    combined.to_csv(path, index=False)
+    return path
+
+
+def _provenance(n, n_events, n_boot, seed, lam):
+    return {
+        "n": int(n),
+        "n_events": int(n_events),
+        "n_boot": int(n_boot),
+        "seed": int(seed),
+        "lambda": float(lam) if lam is not None and pd.notna(lam) else float("nan"),
+    }
+
+
+def _add_tags(df, acc_family, covar_set, statistic_group, prov):
+    out = df.copy()
+    out.insert(0, "acc_family", acc_family)
+    out.insert(1, "covar_set", covar_set)
+    if "statistic_group" not in out.columns:
+        out.insert(2, "statistic_group", statistic_group)
+    for k, v in prov.items():
+        out[k] = v
+    return out
+
+
+def save_c_index(
+    c_index_nested: pd.DataFrame,
+    c_index_delta: pd.DataFrame,
+    *,
+    acc_family: str,
+    covar_set: str,
+    statistic_group: dict,
+    n,
+    n_events,
+    n_boot,
+    seed=42,
+    lam=None,
+    keys=DEFAULT_KEYS,
+) -> Path:
+    rows = []
+    delta = c_index_delta.set_index("predictor") if c_index_delta is not None else None
+    opt_cols = ["optimism", "c_index_corrected"]
+    delta_opt = [
+        "optimism_delta",
+        "delta_c_corrected",
+        "delta_corr_lcl",
+        "delta_corr_ucl",
+    ]
+    for _, r in c_index_nested.iterrows():
+        pred = predictor_from_model(r["model"])
+        row = {
+            "predictor": pred,
+            "statistic_group": statistic_group.get(pred, infer_statistic_group(pred)),
+            "c_index": float(r["c_index"]),
+            "c_index_lcl": float(r["c_index_lcl"]),
+            "c_index_ucl": float(r["c_index_ucl"]),
+            "optimism": float(r["optimism"]) if "optimism" in r.index and pd.notna(r.get("optimism")) else float("nan"),
+            "c_index_corrected": (
+                float(r["c_index_corrected"])
+                if "c_index_corrected" in r.index and pd.notna(r.get("c_index_corrected"))
+                else float("nan")
+            ),
+            "delta_c": float("nan"),
+            "delta_lcl": float("nan"),
+            "delta_ucl": float("nan"),
+            "boot_p": float("nan"),
+            "optimism_delta": float("nan"),
+            "delta_c_corrected": float("nan"),
+            "delta_corr_lcl": float("nan"),
+            "delta_corr_ucl": float("nan"),
+        }
+        if pred != "baseline" and delta is not None and pred in delta.index:
+            d = delta.loc[pred]
+            row["delta_c"] = float(d["delta_c"])
+            row["delta_lcl"] = float(d["delta_lcl"])
+            row["delta_ucl"] = float(d["delta_ucl"])
+            row["boot_p"] = float(d["boot_p"])
+            for c in delta_opt:
+                if c in d.index and pd.notna(d[c]):
+                    row[c] = float(d[c])
+        rows.append(row)
+
+    frame = pd.DataFrame(rows)
+    frame = _add_tags(
+        frame, acc_family, covar_set, None, _provenance(n, n_events, n_boot, seed, lam)
+    )
+    # statistic_group already in frame
+    frame = frame[[c for c in C_INDEX_COLS if c in frame.columns]]
+    return upsert_results(frame, "c_index.csv", keys=keys)
+
+
+def save_nested_hr(
+    nested_summary: pd.DataFrame,
+    *,
+    acc_family: str,
+    covar_set: str,
+    statistic_group: dict,
+    n,
+    n_events,
+    n_boot,
+    seed=42,
+    lam=None,
+) -> Path:
+    cols = ["predictor", "hr_per_sd", "hr_lcl", "hr_ucl", "p_value"]
+    frame = nested_summary[cols].copy()
+    frame["statistic_group"] = frame["predictor"].map(
+        lambda p: statistic_group.get(p, infer_statistic_group(p))
+    )
+    frame = _add_tags(
+        frame, acc_family, covar_set, None, _provenance(n, n_events, n_boot, seed, lam)
+    )
+    frame = frame[[c for c in NESTED_HR_COLS if c in frame.columns]]
+    return upsert_results(frame, "nested_hr.csv")
+
+
+def save_idi_nri(
+    idi_nri_ci: pd.DataFrame,
+    *,
+    acc_family: str,
+    covar_set: str,
+    statistic_group: dict,
+    n,
+    n_events,
+    n_boot,
+    seed=42,
+    lam=None,
+) -> Path:
+    frame = idi_nri_ci.copy()
+    frame["statistic_group"] = frame["predictor"].map(
+        lambda p: statistic_group.get(p, infer_statistic_group(p))
+    )
+    frame = _add_tags(
+        frame, acc_family, covar_set, None, _provenance(n, n_events, n_boot, seed, lam)
+    )
+    keep = [c for c in IDI_NRI_COLS if c in frame.columns]
+    frame = frame[keep]
+    return upsert_results(frame, "idi_nri.csv")
+
+
+def save_calibration(
+    cal_summary: pd.DataFrame,
+    n_groups: int,
+    *,
+    acc_family: str,
+    covar_set: str,
+    statistic_group: dict,
+    n,
+    n_events,
+    n_boot,
+    seed=42,
+    lam=None,
+) -> Path:
+    """Upsert calibration rows for one grouping; key includes n_groups."""
+    rows = []
+    for _, r in cal_summary.iterrows():
+        pred = predictor_from_model(r["model"])
+        rows.append(
+            {
+                "predictor": pred,
+                "statistic_group": statistic_group.get(pred, infer_statistic_group(pred)),
+                "n_groups": int(n_groups),
+                "chi2": float(r["chi2"]),
+                "df": float(r["df"]),
+                "p": float(r["p"]),
+                "n_groups_used": int(r["n_groups_used"]) if "n_groups_used" in r.index else int(n_groups),
+            }
+        )
+    frame = pd.DataFrame(rows)
+    frame = _add_tags(
+        frame, acc_family, covar_set, None, _provenance(n, n_events, n_boot, seed, lam)
+    )
+    # overwrite n from cal if present
+    if "n" in cal_summary.columns:
+        frame["n"] = int(cal_summary["n"].iloc[0])
+    frame = frame[[c for c in CALIBRATION_COLS if c in frame.columns]]
+    return upsert_results(
+        frame, "calibration.csv", keys=("acc_family", "covar_set", "n_groups")
+    )
+
+
+def save_c_index_and_hr(
+    c_index_nested,
+    c_index_delta,
+    nested_summary,
+    *,
+    acc_family,
+    covar_set,
+    statistic_group,
+    n,
+    n_events,
+    n_boot,
+    seed=42,
+    lam=None,
+    c_index_keys=DEFAULT_KEYS,
+):
+    p1 = save_c_index(
+        c_index_nested,
+        c_index_delta,
+        acc_family=acc_family,
+        covar_set=covar_set,
+        statistic_group=statistic_group,
+        n=n,
+        n_events=n_events,
+        n_boot=n_boot,
+        seed=seed,
+        lam=lam,
+        keys=c_index_keys,
+    )
+    p2 = save_nested_hr(
+        nested_summary,
+        acc_family=acc_family,
+        covar_set=covar_set,
+        statistic_group=statistic_group,
+        n=n,
+        n_events=n_events,
+        n_boot=n_boot,
+        seed=seed,
+        lam=lam,
+    )
+    return p1, p2

@@ -1,0 +1,17 @@
+**/plots/
+plots/
+*/output/
+output/
+.env
+*.csv
+*.xlsx
+*.parquet
+.RData
+.Rhistory
+__pycache__/
+.venv/
+.DS_Store
+# Jupyter/Python
+.ipynb_checkpoints/
+*/results/
+*.pkl

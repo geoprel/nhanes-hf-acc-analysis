@@ -1,0 +1,343 @@
+---
+title: "Fine-Gray Models"
+output:
+  powerpoint_presentation:
+    keep_md: false
+date: "`r Sys.Date()`"
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = FALSE, results = 'hide', message = FALSE, warning = FALSE,
+                        fig.width = 8,   # Default figure width in inches
+  fig.height = 6    # Default figure height in inches
+)
+library(foreign)
+library(tidyverse)
+library(table1)
+library(survival)
+library(broom)
+library(powerMediation)
+library(simr)
+library(lme4)
+library(powerSurvEpi)
+library(survminer)
+library(Hmisc)
+library(cmprsk)
+library(purrr)
+library(tibble)
+
+options(na.action = na.omit)
+
+
+
+
+```
+
+
+```{r, include=FALSE}
+_rmd_dir <- dirname(knitr::current_input(dir = TRUE))
+source(file.path(_rmd_dir, "..", "..", "repo_paths.R"))
+knitr::opts_knit$set(root.dir = survival_cv_dir)
+dir.create(file.path(survival_cv_dir, "results"), showWarnings = FALSE, recursive = TRUE)
+
+source("fine-gray-support.R")
+
+N_BOOT = 2000
+COVAR_SET = 'small'
+
+# Raw ACC
+raw_acc <- read.csv(paste0(raw_feature_dir, "/person_acc_features.csv"))%>%
+  filter(stream=="raw"&wear_mask=="primary")%>%
+  select(-contains("6min"), -ends_with("_min"), -contains("p70"), -contains("p75"), -contains("p80"), -contains("p85"), -contains("p90"),-stream, -wear_mask)
+names(raw_acc) <- gsub("_1min", "", names(raw_acc), fixed = TRUE)
+
+# PhysioNet-extracted ACC features
+mims <- read.csv(paste0(physionet_feature_dir, "/mims_features.csv"))%>%
+  select(-contains("p70"), -contains("p75"), -contains("p80"), -contains("p85"), -contains("p90"), -contains("sd_"), -n_days)%>% #keep one n_valid_wear_minutes
+  rename(mims_p99=p99, mims_p95=p95, mims_p100=max_mims, peak_30_mims = peak_30_min_mims)
+ac <- read.csv(paste0(physionet_feature_dir, "/ac_features.csv"))%>%
+  select(-contains("p70"), -contains("p75"), -contains("p80"), -contains("p85"), -contains("p90"), -contains("sd_"), -n_days, -n_valid_wear_minutes)%>%
+  rename(ac_p99=p99, ac_p95=p95, ac_p100=max_ac, peak_30_ac = peak_30_min_ac)
+rfsteps <- read.csv(paste0(physionet_feature_dir, "/rfstep_features.csv"))%>%
+  select(-contains("p70"), -contains("p75"), -contains("p80"), -contains("p85"), -contains("p90"), -contains("sd_"), -n_days, -n_valid_wear_minutes)%>%
+  rename(rfsteps_p99=p99, rfsteps_p95=p95, rfsteps_p100=max_steps, mean_daily_rfsteps = mean_daily_steps, peak_30_rfsteps = peak_30_min_steps)
+sslsteps <- read.csv(paste0(physionet_feature_dir, "/sslstep_features.csv"))%>%
+  select(-contains("p70"), -contains("p75"), -contains("p80"), -contains("p85"), -contains("p90"), -contains("sd_"), -n_days, -n_valid_wear_minutes)%>%
+  rename(sslsteps_p99=p99, sslsteps_p95=p95, sslsteps_p100=max_steps, mean_daily_sslsteps = mean_daily_steps, peak_30_sslsteps = peak_30_min_steps)
+
+all_acc <- merge(raw_acc, mims, by="SEQN")
+all_acc <- merge(all_acc, ac, by="SEQN")
+all_acc <- merge(all_acc, rfsteps, by="SEQN")
+all_acc <- merge(all_acc, sslsteps, by="SEQN")
+
+
+# mortality
+mortality_raw = read.csv(paste0(metadata_dir, "/mortality_df.csv"))
+mortality_raw$ucod_leading <- as.integer(as.character(mortality_raw$ucod_leading))
+mortality_coded <- code_cv_outcomes(mortality_raw)
+five_year_mortality_df <- cv_outcome_columns(mortality_coded)
+
+# demographics
+
+dems <- read.csv(paste0(metadata_dir, "/metadata.csv"))%>%
+  mutate(
+    diabetes_sr_lab_or_med = case_when(
+      diabetes_yn==1 ~ 1,
+      hba1c>=6.5 ~ 1,
+      fasting_glucose_mm>=7 ~ 1,
+      antidiabetic_yn==1 ~ 1,
+      TRUE ~ 0
+    ),
+    htn_sr_or_med = case_when(
+      hypertension_sr==1 ~ 1,
+      bp_meds_yn==1 ~ 1,
+      TRUE ~ 0
+    )
+  )
+
+
+covar_full <- c(
+    "age_screening",
+    "gender_f",
+    "bmi",
+    "current_smoker",
+    "cad_yn",
+    "diabetes_sr_lab_or_med",
+    "mi_yn",
+    "stroke_yn",
+    "cancer_yn",
+    "hypertension_sr",
+    "bp_meds_yn",
+    "antihyperlipidemic_yn"
+)
+
+covar_small <- c(
+      "age_screening",
+    "gender_f",
+    "diabetes_sr_lab_or_med",
+    "antihyperlipidemic_yn"
+)
+
+
+
+dems_acc <- merge(dems, all_acc, by="SEQN")
+dems_acc <- merge(dems_acc, five_year_mortality_df, by="SEQN")
+
+dems_acc <- dems_acc%>%
+  filter(!is.na(event_cs) & followup_60 > 0)%>%
+  mutate(cad_yn = ifelse(mi_yn==1, 1, cad_yn)) # CAD considered 1 if MI==1
+
+
+# Cox models
+
+event_col <- "event_cs"
+duration_col <- "followup_60"
+
+predictors <- c(
+  "mean_daily_enmo","mean_daily_svm","mean_daily_mad","peak_30_enmo","peak_30_svm",     
+"peak_30_mad","enmo_p95","enmo_p99","enmo_p100","svm_p95","svm_p99","svm_p100",
+"mad_p95","mad_p99","mad_p100","mean_daily_mims","peak_30_mims","mims_p95","mims_p99",
+"mims_p100","mean_daily_ac","peak_30_ac","ac_p95","ac_p99","ac_p100",
+"mean_daily_rfsteps","peak_30_rfsteps","rfsteps_p95","rfsteps_p99","rfsteps_p100","mean_daily_sslsteps","peak_30_sslsteps",
+"sslsteps_p95","sslsteps_p99","sslsteps_p100"       
+)
+STATISTIC_GROUP <- c(
+  mean_daily_enmo = "mean",
+  mean_daily_svm = "mean",
+  mean_daily_mad = "mean",
+  peak_30_enmo = "peak30",
+  peak_30_svm = "peak30",
+  peak_30_mad = "peak30",
+  enmo_p95 = "p95",
+  enmo_p99 = "p99",
+  enmo_p100 = "max",
+  svm_p95 = "p95",
+  svm_p99 = "p99",
+  svm_p100 = "max",
+  mad_p95 = "p95",
+  mad_p99 = "p99",
+  mad_p100 = "max",
+  mean_daily_mims = "mean",
+  peak_30_mims = "peak30",
+  mims_p95 = "p95",
+  mims_p99 = "p99",
+  mims_p100 = "max",
+  mean_daily_ac = "mean",
+  peak_30_ac = "peak30",
+  ac_p95 = "p95",
+  ac_p99 = "p99",
+  ac_p100 = "max",
+  mean_daily_rfsteps = "mean",
+  peak_30_rfsteps = "peak30",
+  rfsteps_p95 = "p95",
+  rfsteps_p99 = "p99",
+  rfsteps_p100 = "max",
+  mean_daily_sslsteps = "mean",
+  peak_30_sslsteps = "peak30",
+  sslsteps_p95 = "p95",
+  sslsteps_p99 = "p99",
+  sslsteps_p100 = "max"
+)
+
+
+
+```
+
+
+```{r}
+
+# Match the Python notebook's standardization
+CONT_CLIN <- "age_screening"
+
+for (v in c(CONT_CLIN, predictors)) {
+  z <- paste0("z_", v)
+  if (!z %in% names(cox_cc)) {
+    cox_cc[[z]] <- as.numeric(scale(cox_cc[[v]]))
+  }
+}
+
+clinical_cols <- c(
+  "z_age_screening",
+  "gender_f",
+  "diabetes_sr_lab_or_med",
+  "antihyperlipidemic_yn"
+)
+
+status_col <- "status_cr"
+
+fit_one_fg <- function(pred) {
+
+  zcol <- paste0("z_", pred)
+  model_cols <- c(clinical_cols, zcol)
+
+  dat <- cox_cc %>%
+    select(all_of(c(duration_col, event_col, status_col, model_cols))) %>%
+    filter(
+      complete.cases(.),
+      .data[[duration_col]] > 0,
+      .data[[status_col]] %in% c(0, 1, 2)
+    )
+
+  n <- nrow(dat)
+  n_cv <- sum(dat[[status_col]] == 1)
+  n_competing <- sum(dat[[status_col]] == 2)
+
+  if (n == 0 || n_cv == 0) {
+    stop(pred, ": no usable observations or CV events")
+  }
+
+  # Cause-specific Cox
+  cox_formula <- reformulate(
+    model_cols,
+    response = paste0("Surv(", duration_col, ", ", event_col, ")")
+  )
+
+  cox_fit <- coxph(cox_formula, data = dat, ties = "efron")
+
+  cox_b <- coef(cox_fit)
+  cox_i <- match(zcol, names(cox_b))
+
+  if (is.na(cox_i)) {
+    stop(pred, ": predictor not found in Cox coefficients: ",
+         paste(names(cox_b), collapse = ", "))
+  }
+
+  cox_se <- sqrt(diag(vcov(cox_fit)))[cox_i]
+
+  # Fine-Gray design matrix
+  X <- model.matrix(
+    reformulate(model_cols),
+    data = dat
+  )[, -1, drop = FALSE]
+
+  fg_fit <- crr(
+    ftime = dat[[duration_col]],
+    fstatus = dat[[status_col]],
+    cov1 = X,
+    failcode = 1,
+    cencode = 0
+  )
+
+  fg_b <- fg_fit$coef
+  fg_i <- match(zcol, names(fg_b))
+
+  if (is.na(fg_i)) {
+    stop(pred, ": predictor not found in Fine-Gray coefficients: ",
+         paste(names(fg_b), collapse = ", "))
+  }
+
+  # Extract variances by position; do not rely on dimnames
+  fg_se <- sqrt(diag(fg_fit$var))[fg_i]
+
+  # Wald statistics
+  cox_p <- 2 * pnorm(abs(cox_b[cox_i] / cox_se), lower.tail = FALSE)
+  fg_p  <- 2 * pnorm(abs(fg_b[fg_i] / fg_se), lower.tail = FALSE)
+
+  tibble(
+    predictor = pred,
+    model = c("Cause-specific Cox", "Fine-Gray"),
+    n = n,
+    n_cv_events = n_cv,
+    n_competing = n_competing,
+    HR = c(exp(cox_b[cox_i]), exp(fg_b[fg_i])),
+    lower_95 = c(
+      exp(cox_b[cox_i] - 1.96 * cox_se),
+      exp(fg_b[fg_i] - 1.96 * fg_se)
+    ),
+    upper_95 = c(
+      exp(cox_b[cox_i] + 1.96 * cox_se),
+      exp(fg_b[fg_i] + 1.96 * fg_se)
+    ),
+    p_value = c(cox_p, fg_p)
+  )
+}
+
+# Run all predictors; report failures rather than silently hiding them
+fg_results <- map_dfr(predictors, function(pred) {
+  message("Processing: ", pred)
+
+  tryCatch(
+    fit_one_fg(pred),
+    error = function(e) {
+      warning(pred, ": ", conditionMessage(e))
+      tibble(
+        predictor = pred,
+        model = NA_character_,
+        n = NA_integer_,
+        n_cv_events = NA_integer_,
+        n_competing = NA_integer_,
+        HR = NA_real_,
+        lower_95 = NA_real_,
+        upper_95 = NA_real_,
+        p_value = NA_real_
+      )
+    }
+  )
+})
+
+fg_summary <- fg_results %>%
+  mutate(
+    statistic_group = unname(STATISTIC_GROUP[predictor]),
+    acc_family = case_when(
+      grepl("enmo", predictor) ~ "ENMO",
+      grepl("svm", predictor) ~ "SVM",
+      grepl("mad", predictor) ~ "MAD",
+      grepl("sslsteps", predictor) ~ "SSL steps",
+      grepl("rfsteps", predictor) ~ "RF steps",
+      grepl("_ac", predictor)|grepl("ac_", predictor) ~ "AC",
+      grepl("mims", predictor) ~ "MIMS",
+      
+    ))
+
+print(fg_summary, n = Inf)
+
+write.csv(
+  fg_summary,
+  file.path(results_dir_cv, "fine_gray_hr_comparison.csv"),
+  row.names = FALSE
+)
+
+```
+
+
+

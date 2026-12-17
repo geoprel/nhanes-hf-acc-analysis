@@ -1,0 +1,242 @@
+---
+title: "Bias Ratio"
+author: "George Perlman"
+date: "`r Sys.Date()`"
+output: powerpoint_presentation
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = FALSE,
+                      fig.width = 7.5,
+  fig.height = 4,
+  dpi = 300
+)
+
+library(broom)
+library(dplyr)
+library(tidyr)
+library(ggplot2)
+library(ICC)
+library(robustbase)
+library(flextable)
+library(stringr)
+library(dplyr)
+library(purrr)
+library(tibble)
+
+source(file.path(dirname(knitr::current_input(dir = TRUE)), "..", "repo_paths.R"))
+data_dir <- reliability_data_dir
+
+df <- read.csv(file.path(data_dir, "missingness_acc_data.csv")) %>%
+  mutate(SEQN=as.factor(SEQN))
+
+
+
+
+suffixes <- c("10h", "16h", "20h")
+
+for (suffix in suffixes) {
+  
+  sim_cols <- names(df)[grepl(paste0("_", suffix, "$"), names(df))]
+  
+  for (sim_col in sim_cols) {
+    
+    # Matching reference (_valid) column
+    valid_col <- sub(
+      paste0("_", suffix, "$"),
+      "_valid",
+      sim_col
+    )
+    
+    # Only calculate if matching reference column exists
+    if (valid_col %in% names(df)) {
+      
+      bias_col <- sub(
+        paste0("_", suffix, "$"),
+        paste0("_", suffix, "_bias_ratio"),
+        sim_col
+      )
+      
+      df[[bias_col]] <- (
+        df[[sim_col]] - df[[valid_col]]
+      ) / df[[valid_col]]
+    }
+  }
+}
+
+
+
+```
+
+
+
+# AC
+
+```{r}
+
+# Bias-ratio columns
+bias_cols <- names(df)[grepl("_bias_ratio$", names(df))]
+
+# Convert to long format
+bias_long <- df %>%
+  select(all_of(bias_cols)) %>%
+  pivot_longer(
+    cols = everything(),
+    names_to = "name",
+    values_to = "bias_ratio"
+  ) %>%
+  filter(!grepl("n_valid_wear", name))%>%
+  mutate(
+    hours = sub(".*_(10h|16h|20h)_bias_ratio$", "\\1", name),
+    feature = sub("_(10h|16h|20h)_bias_ratio$", "", name),
+    method = case_when(
+      grepl("_steps_ssl$", feature) ~ "steps_ssl",
+      grepl("_steps_rf$", feature) ~ "steps_rf",
+      grepl("_mims$", feature) ~ "mims",
+      grepl("_mad$", feature) ~ "mad",
+      grepl("_enmo$", feature) ~ "enmo",
+      grepl("_svm$", feature) ~ "svm",
+      grepl("_ac$", feature) ~ "ac"
+    ),
+    feature = sub("_(steps_ssl|steps_rf|mims|ac|svm|mad|enmo)$", "", feature),
+    hours = factor(hours, levels = c("10h", "16h", "20h"))
+  )%>%
+  filter(bias_ratio<1000000&bias_ratio>(-1000000))
+
+# Calculate mean bias ratio for each feature × hours
+bias_summary <- bias_long %>%
+  group_by(method, feature, hours) %>%
+  summarise(
+    n = sum(is.finite(bias_ratio)),
+    mean_bias = mean(bias_ratio[is.finite(bias_ratio)]),
+    sd_bias = sd(bias_ratio[is.finite(bias_ratio)]),
+    se_bias = sd_bias / sqrt(n),
+    ci_lower = mean_bias - qt(0.975, df = n - 1) * se_bias,
+    ci_upper = mean_bias + qt(0.975, df = n - 1) * se_bias,
+    .groups = "drop"
+  )%>%
+  mutate(
+    feature = factor(
+      feature,
+      levels = c(
+        "daily", "peak_30_min", "p70", "p75", "p80",
+        "p85", "p90", "p95", "p99", "max"
+      )
+    )
+  )
+
+
+# Function to make each plot
+plot_bias <- function(method_name) {
+  
+  plot_data <- bias_summary %>%
+    filter(method == method_name) %>%
+    filter(is.finite(mean_bias),
+           is.finite(ci_upper),
+           is.finite(ci_lower))
+  
+  # Symmetric y-axis with 20% padding
+  ymax <- max(plot_data$ci_upper, na.rm = TRUE)
+  ymin <- min(plot_data$ci_lower, na.rm = TRUE)
+  y_max <- ymax * 1.2
+  y_min <- ymin * 1.2
+  
+  ggplot(
+    plot_data,
+    aes(x = feature, y = mean_bias, fill = hours)
+  ) +
+    geom_col(
+      position = position_dodge(width = 0.8),
+      width = 0.7
+    ) +
+    geom_errorbar(
+      aes(
+        ymin = ci_lower,
+        ymax = ci_upper
+      ),
+      position = position_dodge(width = 0.8),
+      width = 0.2
+    ) +
+    geom_hline(
+      yintercept = 0,
+      linetype = "dashed"
+    ) +
+    scale_y_continuous(
+      limits = c(y_min, y_max)
+    ) +
+    labs(
+      title = paste0(toupper(method_name), " Bias Ratio"),
+      x = NULL,
+      y = "Mean Bias Ratio",
+      fill = "Wear threshold"
+    ) +
+    theme_minimal() +
+    theme(
+      axis.text.x = element_text(
+        angle = 45,
+        hjust = 1
+      )
+    )
+}
+# Create the four plots
+p_ac       <- plot_bias("ac")
+p_mims     <- plot_bias("mims")
+p_steps_rf <- plot_bias("steps_rf")
+p_steps_ssl <- plot_bias("steps_ssl")
+p_svm     <- plot_bias("svm")
+p_enmo     <- plot_bias("enmo")
+p_mad     <- plot_bias("mad")
+
+p_ac
+
+```
+
+# Bias Ratio - MIMS
+
+```{r}
+
+
+p_mims
+```
+
+# Bias Ratio - SVM
+
+```{r}
+
+
+p_svm
+```
+
+# Bias Ratio - mad
+
+```{r}
+
+
+p_mad
+```
+
+# Bias Ratio - ENMO
+
+```{r}
+
+
+p_enmo
+```
+
+# Bias Ratio - RF Steps
+
+```{r}
+
+p_steps_rf
+```
+
+# Bias Ratio - SSL Steps
+
+```{r}
+
+p_steps_ssl
+```
+
+
+
+

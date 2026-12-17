@@ -1,0 +1,147 @@
+---
+title: "ACC Project Results — ACM (full covariates)"
+author: "George"
+date: "`r Sys.Date()`"
+output: powerpoint_presentation
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(
+  echo = FALSE,
+  fig.width = 7.5,
+  fig.height = 4,
+  dpi = 300
+)
+
+library(tidyverse)
+
+source(file.path(dirname(knitr::current_input(dir = TRUE)), "..", "repo_paths.R"))
+source("survival_results_plot_helpers.R")
+
+outcome_label <- "ACM"
+results_dir <- results_dir_acm
+res <- load_survival_results(results_dir, covar_set = "full")
+mde_hr <- unname(MDE_HR[["acm-full"]])
+
+hr <- res$hr
+optimism_delta <- res$optimism_delta
+delta_c <- res$delta_c
+idi <- res$idi
+nri_cont <- res$nri_cont
+nri_30 <- res$nri_30
+calibration <- res$calibration
+```
+
+## ACM — Hazard Ratios by ACC Family
+
+```{r}
+plot_by_group(hr, cfg_hr, acc_family, outcome_label, mde_hr = mde_hr)
+```
+
+## ACM — HR Matched Ranking by ACC Family
+
+```{r}
+plot_matched_ranking(hr, cfg_hr, acc_family, outcome_label, mde_hr = mde_hr)
+```
+
+## ACM — Hazard Ratios by Statistic
+
+```{r}
+plot_by_group(hr, cfg_hr, statistic_group, outcome_label, mde_hr = mde_hr)
+```
+
+## ACM — HR Matched Ranking by Statistic
+
+```{r}
+plot_matched_ranking(hr, cfg_hr, statistic_group, outcome_label, mde_hr = mde_hr)
+```
+
+## ACM — ΔC Optimism by ACC Family
+
+```{r}
+plot_by_group(
+  optimism_delta, cfg_optimism_delta, acc_family, outcome_label,
+  jitter = TRUE, mean_diamond = "dual"
+)
+```
+
+## ACM — ΔC Optimism by Statistic
+
+```{r}
+plot_by_group(
+  optimism_delta, cfg_optimism_delta, statistic_group, outcome_label,
+  jitter = TRUE, mean_diamond = TRUE
+)
+```
+
+## ACM — Corrected ΔC by ACC Family
+
+```{r}
+plot_by_group(delta_c, cfg_delta_c, acc_family, outcome_label)
+```
+
+## ACM — Corrected ΔC Matched Ranking by ACC Family
+
+```{r}
+plot_matched_ranking(delta_c, cfg_delta_c, acc_family, outcome_label)
+```
+
+## ACM — Corrected ΔC by Statistic
+
+```{r}
+plot_by_group(delta_c, cfg_delta_c, statistic_group, outcome_label)
+```
+
+## ACM — Corrected ΔC Matched Ranking by Statistic
+
+```{r}
+plot_matched_ranking(delta_c, cfg_delta_c, statistic_group, outcome_label)
+```
+
+## ACM — IDI by ACC Family
+
+```{r}
+plot_by_group(idi, cfg_idi, acc_family, outcome_label)
+```
+
+## ACM — IDI by Statistic
+
+```{r}
+plot_by_group(idi, cfg_idi, statistic_group, outcome_label)
+```
+
+## ACM — NRI (Continuous) by ACC Family
+
+```{r}
+plot_by_group(nri_cont, cfg_nri_cont, acc_family, outcome_label)
+```
+
+## ACM — NRI (Continuous) by Statistic
+
+```{r}
+plot_by_group(nri_cont, cfg_nri_cont, statistic_group, outcome_label)
+```
+
+## ACM — NRI (30% Event Rate) by ACC Family
+
+```{r}
+plot_by_group(nri_30, cfg_nri_30, acc_family, outcome_label)
+```
+
+## ACM — NRI (30% Event Rate) by Statistic
+
+```{r}
+plot_by_group(nri_30, cfg_nri_30, statistic_group, outcome_label)
+```
+
+## ACM — Calibration χ² by ACC Family
+
+```{r}
+plot_by_group(calibration, cfg_chi2, acc_family, outcome_label, baseline_point = TRUE)
+```
+
+## ACM — Calibration χ² by Statistic
+
+```{r}
+plot_by_group(calibration, cfg_chi2, statistic_group, outcome_label, baseline_point = TRUE)
+```

@@ -1,0 +1,548 @@
+---
+title: "ICC"
+author: "George Perlman"
+date: "`r Sys.Date()`"
+output: powerpoint_presentation
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = FALSE,
+                      fig.width = 7.5,
+  fig.height = 4,
+  dpi = 300
+)
+
+library(broom)
+library(dplyr)
+library(tidyr)
+library(ggplot2)
+library(ICC)
+library(robustbase)
+library(flextable)
+
+library(dplyr)
+library(purrr)
+library(tibble)
+
+source(file.path(dirname(knitr::current_input(dir = TRUE)), "..", "repo_paths.R"))
+data_dir <- reliability_data_dir
+
+ac <- read.csv(file.path(data_dir, "ac_daily.csv")) %>% mutate(SEQN = as.factor(SEQN))
+mims <- read.csv(file.path(data_dir, "mims_daily.csv"))%>%mutate(SEQN=as.factor(SEQN))
+rfsteps <- read.csv(file.path(data_dir, "rfsteps_daily.csv"))%>%mutate(SEQN=as.factor(SEQN))
+sslsteps <- read.csv(file.path(data_dir, "sslsteps_daily.csv"))%>%mutate(SEQN=as.factor(SEQN))
+enmo <- read.csv(file.path(data_dir, "enmo_daily.csv"))%>%mutate(SEQN=as.factor(SEQN))
+mad <- read.csv(file.path(data_dir, "mad_daily.csv"))%>%mutate(SEQN=as.factor(SEQN))
+svm <- read.csv(file.path(data_dir, "svm_daily.csv"))%>%mutate(SEQN=as.factor(SEQN))
+
+```
+
+
+
+## Activity Counts
+
+```{r}
+icc_p90_ac <- ICCest(SEQN, p90, data = ac)
+icc_actotal <- ICCest(SEQN, daily_ac, data = ac)
+icc_peak30min_ac <- ICCest(SEQN, peak_30_min_ac, data = ac)
+icc_p70_ac <- ICCest(SEQN, p70, data = ac)
+icc_p75_ac <- ICCest(SEQN, p75, data = ac)
+icc_p80_ac <- ICCest(SEQN, p80, data = ac)
+icc_p85_ac <- ICCest(SEQN, p85, data = ac)
+icc_p95_ac <- ICCest(SEQN, p95, data = ac)
+icc_p99_ac <- ICCest(SEQN, p99, data = ac)
+icc_maxac <- ICCest(SEQN, max_ac, data = ac)
+
+# Named list of your ICCest results
+icc_list_ac <- list(
+  "P70"          = icc_p70_ac,
+  "P75"          = icc_p75_ac,
+  "P80"          = icc_p80_ac,
+  "P85"          = icc_p85_ac,
+  "P90"          = icc_p90_ac,
+  "P95"          = icc_p95_ac,
+  "P99"          = icc_p99_ac,
+  "Daily AC"     = icc_actotal,
+  "Peak 30-min AC" = icc_peak30min_ac,
+  "Max AC"       = icc_maxac
+)
+
+# Extract ICC, lower CI, upper CI into a tidy data frame
+icc_df <- purrr::imap_dfr(icc_list_ac, function(x, name) {
+  data.frame(
+    Variable = name,
+    ICC      = x$ICC,
+    LowerCI  = x$LowerCI,
+    UpperCI  = x$UpperCI
+  )
+})
+
+# Optional: order variables by ICC value (descending) for a cleaner plot
+icc_df <- icc_df %>%
+  mutate(Variable = factor(Variable, levels = Variable[order(ICC)]))
+
+# Plot
+p <- ggplot(icc_df, aes(x = Variable, y = ICC)) +
+  geom_point(size = 3, color = "#2C3E50") +
+  geom_errorbar(aes(ymin = LowerCI, ymax = UpperCI), width = 0.2, color = "#2C3E50") +
+  coord_flip() +
+  ylim(0, 1) +
+  labs(
+    title = "Intraclass Correlation Coefficients (ICC) (Activity Counts)",
+    x = NULL,
+    y = "Inter-Day ICC"
+  ) +
+  theme_minimal(base_size = 13) +
+  theme(
+    panel.grid.minor = element_blank(),
+    plot.title = element_text(face = "bold")
+  )
+
+print(p)
+
+```
+
+
+
+## MIMS
+
+```{r}
+icc_p90_mims <- ICCest(SEQN, p90, data = mims)
+icc_mimstotal <- ICCest(SEQN, daily_mims, data = mims)
+icc_peak30min_mims <- ICCest(SEQN, peak_30_min_mims, data = mims)
+icc_p70_mims <- ICCest(SEQN, p70, data = mims)
+icc_p75_mims <- ICCest(SEQN, p75, data = mims)
+icc_p80_mims <- ICCest(SEQN, p80, data = mims)
+icc_p85_mims <- ICCest(SEQN, p85, data = mims)
+icc_p95_mims <- ICCest(SEQN, p95, data = mims)
+icc_p99_mims <- ICCest(SEQN, p99, data = mims)
+icc_maxmims <- ICCest(SEQN, max_mims, data = mims)
+
+# Named list of your ICCest results
+icc_list_mims <- list(
+  "P70"          = icc_p70_mims,
+  "P75"          = icc_p75_mims,
+  "P80"          = icc_p80_mims,
+  "P85"          = icc_p85_mims,
+  "P90"          = icc_p90_mims,
+  "P95"          = icc_p95_mims,
+  "P99"          = icc_p99_mims,
+  "Daily MIMSC"     = icc_mimstotal,
+  "Peak 30-min MIMS" = icc_peak30min_mims,
+  "Max MIMS"       = icc_maxmims
+)
+
+# Extract ICC, lower CI, upper CI into a tidy data frame
+icc_df <- purrr::imap_dfr(icc_list_mims, function(x, name) {
+  data.frame(
+    Variable = name,
+    ICC      = x$ICC,
+    LowerCI  = x$LowerCI,
+    UpperCI  = x$UpperCI
+  )
+})
+
+# Optional: order variables by ICC value (descending) for a cleaner plot
+icc_df <- icc_df %>%
+  mutate(Variable = factor(Variable, levels = Variable[order(ICC)]))
+
+# Plot
+p <- ggplot(icc_df, aes(x = Variable, y = ICC)) +
+  geom_point(size = 3, color = "#2C3E50") +
+  geom_errorbar(aes(ymin = LowerCI, ymax = UpperCI), width = 0.2, color = "#2C3E50") +
+  coord_flip() +
+  ylim(0, 1) +
+  labs(
+    title = "Intraclass Correlation Coefficients (ICC) (MIMS)",
+    x = NULL,
+    y = "Inter-Day ICC"
+  ) +
+  theme_minimal(base_size = 13) +
+  theme(
+    panel.grid.minor = element_blank(),
+    plot.title = element_text(face = "bold")
+  )
+
+print(p)
+
+```
+
+
+
+## RF Steps
+
+```{r}
+icc_p90_rf <- ICCest(SEQN, p90, data = rfsteps)
+icc_stepstotal_rf <- ICCest(SEQN, daily_steps, data = rfsteps)
+icc_peak30min_rf <- ICCest(SEQN, peak_30_min_steps, data = rfsteps)
+icc_p70_rf <- ICCest(SEQN, p70, data = rfsteps)
+icc_p75_rf <- ICCest(SEQN, p75, data = rfsteps)
+icc_p80_rf <- ICCest(SEQN, p80, data = rfsteps)
+icc_p85_rf <- ICCest(SEQN, p85, data = rfsteps)
+icc_p95_rf <- ICCest(SEQN, p95, data = rfsteps)
+icc_p99_rf <- ICCest(SEQN, p99, data = rfsteps)
+icc_maxsteps_rf <- ICCest(SEQN, max_steps, data = rfsteps)
+
+# Named list of your ICCest results
+icc_list_rf <- list(
+  "P70"          = icc_p70_rf,
+  "P75"          = icc_p75_rf,
+  "P80"          = icc_p80_rf,
+  "P85"          = icc_p85_rf,
+  "P90"          = icc_p90_rf,
+  "P95"          = icc_p95_rf,
+  "P99"          = icc_p99_rf,
+  "Daily Steps"     = icc_stepstotal_rf,
+  "Peak 30-min Steps" = icc_peak30min_rf,
+  "Max Steps"       = icc_maxsteps_rf
+)
+
+# Extract ICC, lower CI, upper CI into a tidy data frame
+icc_df <- purrr::imap_dfr(icc_list_rf, function(x, name) {
+  data.frame(
+    Variable = name,
+    ICC      = x$ICC,
+    LowerCI  = x$LowerCI,
+    UpperCI  = x$UpperCI
+  )
+})
+
+# Optional: order variables by ICC value (descending) for a cleaner plot
+icc_df <- icc_df %>%
+  mutate(Variable = factor(Variable, levels = Variable[order(ICC)]))
+
+# Plot
+p <- ggplot(icc_df, aes(x = Variable, y = ICC)) +
+  geom_point(size = 3, color = "#2C3E50") +
+  geom_errorbar(aes(ymin = LowerCI, ymax = UpperCI), width = 0.2, color = "#2C3E50") +
+  coord_flip() +
+  ylim(0, 1) +
+  labs(
+    title = "Intraclass Correlation Coefficients (ICC) (RF Steps)",
+    x = NULL,
+    y = "Inter-Day ICC"
+  ) +
+  theme_minimal(base_size = 13) +
+  theme(
+    panel.grid.minor = element_blank(),
+    plot.title = element_text(face = "bold")
+  )
+
+print(p)
+
+```
+
+
+
+## SSL Steps
+
+```{r}
+icc_p90_ssl <- ICCest(SEQN, p90, data = sslsteps)
+icc_stepstotal_ssl <- ICCest(SEQN, daily_steps, data = sslsteps)
+icc_peak30min_ssl <- ICCest(SEQN, peak_30_min_steps, data = sslsteps)
+icc_p70_ssl <- ICCest(SEQN, p70, data = sslsteps)
+icc_p75_ssl <- ICCest(SEQN, p75, data = sslsteps)
+icc_p80_ssl <- ICCest(SEQN, p80, data = sslsteps)
+icc_p85_ssl <- ICCest(SEQN, p85, data = sslsteps)
+icc_p95_ssl <- ICCest(SEQN, p95, data = sslsteps)
+icc_p99_ssl <- ICCest(SEQN, p99, data = sslsteps)
+icc_maxsteps_ssl <- ICCest(SEQN, max_steps, data = sslsteps)
+
+# Named list of your ICCest results
+icc_list_ssl <- list(
+  "P70"          = icc_p70_ssl,
+  "P75"          = icc_p75_ssl,
+  "P80"          = icc_p80_ssl,
+  "P85"          = icc_p85_ssl,
+  "P90"          = icc_p90_ssl,
+  "P95"          = icc_p95_ssl,
+  "P99"          = icc_p99_ssl,
+  "Daily Steps"     = icc_stepstotal_ssl,
+  "Peak 30-min Steps" = icc_peak30min_ssl,
+  "Max Steps"       = icc_maxsteps_ssl
+)
+
+# Extract ICC, lower CI, upper CI into a tidy data frame
+icc_df <- purrr::imap_dfr(icc_list_ssl, function(x, name) {
+  data.frame(
+    Variable = name,
+    ICC      = x$ICC,
+    LowerCI  = x$LowerCI,
+    UpperCI  = x$UpperCI
+  )
+})
+
+# Optional: order variables by ICC value (descending) for a cleaner plot
+icc_df <- icc_df %>%
+  mutate(Variable = factor(Variable, levels = Variable[order(ICC)]))
+
+# Plot
+p <- ggplot(icc_df, aes(x = Variable, y = ICC)) +
+  geom_point(size = 3, color = "#2C3E50") +
+  geom_errorbar(aes(ymin = LowerCI, ymax = UpperCI), width = 0.2, color = "#2C3E50") +
+  coord_flip() +
+  ylim(0, 1) +
+  labs(
+    title = "Intraclass Correlation Coefficients (ICC) (SSL Steps)",
+    x = NULL,
+    y = "Inter-Day ICC"
+  ) +
+  theme_minimal(base_size = 13) +
+  theme(
+    panel.grid.minor = element_blank(),
+    plot.title = element_text(face = "bold")
+  )
+
+print(p)
+
+```
+
+## ENMO
+
+```{r}
+icc_p90_enmo <- ICCest(SEQN, p90, data = enmo)
+icc_total_enmo <- ICCest(SEQN, daily_enmo, data = enmo)
+icc_peak_30_min_enmo <- ICCest(SEQN, peak_30_min_enmo, data = enmo)
+icc_p70_enmo <- ICCest(SEQN, p70, data = enmo)
+icc_p75_enmo <- ICCest(SEQN, p75, data = enmo)
+icc_p80_enmo <- ICCest(SEQN, p80, data = enmo)
+icc_p85_enmo <- ICCest(SEQN, p85, data = enmo)
+icc_p95_enmo <- ICCest(SEQN, p95, data = enmo)
+icc_p99_enmo <- ICCest(SEQN, p99, data = enmo)
+icc_p100_enmo <- ICCest(SEQN, p100, data = enmo)
+
+# Named list of your ICCest results
+icc_list_enmo <- list(
+  "P70"          = icc_p70_enmo,
+  "P75"          = icc_p75_enmo,
+  "P80"          = icc_p80_enmo,
+  "P85"          = icc_p85_enmo,
+  "P90"          = icc_p90_enmo,
+  "P95"          = icc_p95_enmo,
+  "P99"          = icc_p99_enmo,
+  "Daily Total"     = icc_total_enmo,
+  "Peak 30-min" = icc_peak_30_min_enmo,
+  "P100"       = icc_p100_enmo
+)
+
+# Extract ICC, lower CI, upper CI into a tidy data frame
+icc_df <- purrr::imap_dfr(icc_list_enmo, function(x, name) {
+  data.frame(
+    Variable = name,
+    ICC      = x$ICC,
+    LowerCI  = x$LowerCI,
+    UpperCI  = x$UpperCI
+  )
+})
+
+# Optional: order variables by ICC value (descending) for a cleaner plot
+icc_df <- icc_df %>%
+  mutate(Variable = factor(Variable, levels = Variable[order(ICC)]))
+
+# Plot
+p <- ggplot(icc_df, aes(x = Variable, y = ICC)) +
+  geom_point(size = 3, color = "#2C3E50") +
+  geom_errorbar(aes(ymin = LowerCI, ymax = UpperCI), width = 0.2, color = "#2C3E50") +
+  coord_flip() +
+  ylim(0, 1) +
+  labs(
+    title = "Intraclass Correlation Coefficients (ICC) (ENMO)",
+    x = NULL,
+    y = "Inter-Day ICC"
+  ) +
+  theme_minimal(base_size = 13) +
+  theme(
+    panel.grid.minor = element_blank(),
+    plot.title = element_text(face = "bold")
+  )
+
+print(p)
+
+```
+
+## SVM
+
+```{r}
+icc_p90_svm <- ICCest(SEQN, p90, data = svm)
+icc_total_svm <- ICCest(SEQN, daily_svm, data = svm)
+icc_peak_30_min_svm <- ICCest(SEQN, peak_30_min_svm, data = svm)
+icc_p70_svm <- ICCest(SEQN, p70, data = svm)
+icc_p75_svm <- ICCest(SEQN, p75, data = svm)
+icc_p80_svm <- ICCest(SEQN, p80, data = svm)
+icc_p85_svm <- ICCest(SEQN, p85, data = svm)
+icc_p95_svm <- ICCest(SEQN, p95, data = svm)
+icc_p99_svm <- ICCest(SEQN, p99, data = svm)
+icc_p100_svm <- ICCest(SEQN, p100, data = svm)
+
+# Named list of your ICCest results
+icc_list_svm <- list(
+  "P70"          = icc_p70_svm,
+  "P75"          = icc_p75_svm,
+  "P80"          = icc_p80_svm,
+  "P85"          = icc_p85_svm,
+  "P90"          = icc_p90_svm,
+  "P95"          = icc_p95_svm,
+  "P99"          = icc_p99_svm,
+  "Daily Total"     = icc_total_svm,
+  "Peak 30-min" = icc_peak_30_min_svm,
+  "P100"       = icc_p100_svm
+)
+
+# Extract ICC, lower CI, upper CI into a tidy data frame
+icc_df <- purrr::imap_dfr(icc_list_svm, function(x, name) {
+  data.frame(
+    Variable = name,
+    ICC      = x$ICC,
+    LowerCI  = x$LowerCI,
+    UpperCI  = x$UpperCI
+  )
+})
+
+# Optional: order variables by ICC value (descending) for a cleaner plot
+icc_df <- icc_df %>%
+  mutate(Variable = factor(Variable, levels = Variable[order(ICC)]))
+
+# Plot
+p <- ggplot(icc_df, aes(x = Variable, y = ICC)) +
+  geom_point(size = 3, color = "#2C3E50") +
+  geom_errorbar(aes(ymin = LowerCI, ymax = UpperCI), width = 0.2, color = "#2C3E50") +
+  coord_flip() +
+  ylim(0, 1) +
+  labs(
+    title = "Intraclass Correlation Coefficients (ICC) (SVM)",
+    x = NULL,
+    y = "Inter-Day ICC"
+  ) +
+  theme_minimal(base_size = 13) +
+  theme(
+    panel.grid.minor = element_blank(),
+    plot.title = element_text(face = "bold")
+  )
+
+print(p)
+
+```
+
+## MAD
+
+```{r}
+icc_p90_mad <- ICCest(SEQN, p90, data = mad)
+icc_total_mad <- ICCest(SEQN, daily_mad, data = mad)
+icc_peak_30_min_mad <- ICCest(SEQN, peak_30_min_mad, data = mad)
+icc_p70_mad <- ICCest(SEQN, p70, data = mad)
+icc_p75_mad <- ICCest(SEQN, p75, data = mad)
+icc_p80_mad <- ICCest(SEQN, p80, data = mad)
+icc_p85_mad <- ICCest(SEQN, p85, data = mad)
+icc_p95_mad <- ICCest(SEQN, p95, data = mad)
+icc_p99_mad <- ICCest(SEQN, p99, data = mad)
+icc_p100_mad <- ICCest(SEQN, p100, data = mad)
+
+# Named list of your ICCest results
+icc_list_mad <- list(
+  "P70"          = icc_p70_mad,
+  "P75"          = icc_p75_mad,
+  "P80"          = icc_p80_mad,
+  "P85"          = icc_p85_mad,
+  "P90"          = icc_p90_mad,
+  "P95"          = icc_p95_mad,
+  "P99"          = icc_p99_mad,
+  "Daily Total"     = icc_total_mad,
+  "Peak 30-min" = icc_peak_30_min_mad,
+  "P100"       = icc_p100_mad
+)
+
+# Extract ICC, lower CI, upper CI into a tidy data frame
+icc_df <- purrr::imap_dfr(icc_list_mad, function(x, name) {
+  data.frame(
+    Variable = name,
+    ICC      = x$ICC,
+    LowerCI  = x$LowerCI,
+    UpperCI  = x$UpperCI
+  )
+})
+
+# Optional: order variables by ICC value (descending) for a cleaner plot
+icc_df <- icc_df %>%
+  mutate(Variable = factor(Variable, levels = Variable[order(ICC)]))
+
+# Plot
+p <- ggplot(icc_df, aes(x = Variable, y = ICC)) +
+  geom_point(size = 3, color = "#2C3E50") +
+  geom_errorbar(aes(ymin = LowerCI, ymax = UpperCI), width = 0.2, color = "#2C3E50") +
+  coord_flip() +
+  ylim(0, 1) +
+  labs(
+    title = "Intraclass Correlation Coefficients (ICC) (SSL MAD)",
+    x = NULL,
+    y = "Inter-Day ICC"
+  ) +
+  theme_minimal(base_size = 13) +
+  theme(
+    panel.grid.minor = element_blank(),
+    plot.title = element_text(face = "bold")
+  )
+
+print(p)
+
+```
+
+## Best Overall ICCs
+
+
+```{r}
+
+icc_list_all <- list(
+  rf   = icc_list_rf,
+  ac   = icc_list_ac,
+  mims = icc_list_mims,
+  ssl  = icc_list_ssl,
+  enmo  = icc_list_enmo,
+  svm  = icc_list_svm,
+  mad  = icc_list_mad
+)
+
+
+icc_leaderboard <- map_dfr(names(icc_list_all), function(method) {
+  method_list <- icc_list_all[[method]]
+  map_dfr(names(method_list), function(feature) {
+    entry <- method_list[[feature]]
+    tibble(
+      Method  = method,
+      Feature = feature,
+      ICC     = entry$ICC,
+      LowerCI = entry$LowerCI,
+      UpperCI = entry$UpperCI,
+      N       = entry$N
+    )
+  })
+}) %>%
+  arrange(desc(ICC)) %>%
+  mutate(Rank = row_number()) %>%
+  relocate(Rank)
+
+
+icc_leaderboard_display <- icc_leaderboard %>%
+  mutate(
+    ICC     = round(ICC, 3),
+    LowerCI = round(LowerCI, 3),
+    UpperCI = round(UpperCI, 3)
+  ) %>%
+  select(Rank, Method, Feature, ICC, LowerCI, UpperCI, N) %>%
+  slice_head(n = 15)   # keep only top N rows so it fits on a slide
+
+ft <- flextable(icc_leaderboard_display) %>%
+  fontsize(size = 14, part = "body") %>%
+  fontsize(size = 15, part = "header") %>%
+  bold(part = "header") %>%
+  padding(padding = 2, part = "all") %>%
+  width(j = "Rank",    width = 0.8) %>%
+  width(j = "Method",  width = 1.2) %>%
+  width(j = "Feature", width = 1.8) %>%
+  width(j = "ICC",     width = 1.0) %>%
+  width(j = "LowerCI", width = 1.0) %>%
+  width(j = "UpperCI", width = 1.0) %>%
+  width(j = "N",       width = 0.8) %>%
+  set_table_properties(layout = "fixed")   # "fixed" respects your explicit widths; autofit would override them
+
+ft
+```

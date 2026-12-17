@@ -1,0 +1,549 @@
+---
+title: "ACC Project Results - Reliability"
+author: "George"
+date: "`r Sys.Date()`"
+output: powerpoint_presentation
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = FALSE,
+                      fig.width = 7.5,
+  fig.height = 4,
+  dpi = 300
+)
+
+library(broom)
+library(tidyverse)
+library(robustbase)
+library(flextable)
+library(stringr)
+library(purrr)
+library(tibble)
+library(ICC)
+
+source(file.path(dirname(knitr::current_input(dir = TRUE)), "..", "repo_paths.R"))
+data_dir <- reliability_data_dir
+
+missing_df <- read.csv(file.path(data_dir, "missingness_acc_data.csv")) %>%
+  mutate(SEQN = as.factor(SEQN))%>%
+  select(!contains(c("p70", "p75", "p80", "p85", "p90")))
+
+ac <- read.csv(file.path(data_dir, "ac_daily.csv")) %>% mutate(SEQN = as.factor(SEQN))%>%
+  select(!contains(c("p70", "p75", "p80", "p85", "p90")))
+mims <- read.csv(file.path(data_dir, "mims_daily.csv")) %>% mutate(SEQN = as.factor(SEQN))%>%
+  select(!contains(c("p70", "p75", "p80", "p85", "p90")))
+rfsteps <- read.csv(file.path(data_dir, "rfsteps_daily.csv")) %>% mutate(SEQN = as.factor(SEQN))%>%
+  select(!contains(c("p70", "p75", "p80", "p85", "p90")))
+sslsteps <- read.csv(file.path(data_dir, "sslsteps_daily.csv")) %>% mutate(SEQN = as.factor(SEQN))%>%
+  select(!contains(c("p70", "p75", "p80", "p85", "p90")))
+enmo <- read.csv(file.path(data_dir, "enmo_daily.csv")) %>% mutate(SEQN = as.factor(SEQN))%>%
+  select(!contains(c("p70", "p75", "p80", "p85", "p90")))
+mad <- read.csv(file.path(data_dir, "mad_daily.csv")) %>% mutate(SEQN = as.factor(SEQN))%>%
+  select(!contains(c("p70", "p75", "p80", "p85", "p90")))
+svm <- read.csv(file.path(data_dir, "svm_daily.csv")) %>% mutate(SEQN = as.factor(SEQN))%>%
+  select(!contains(c("p70", "p75", "p80", "p85", "p90")))
+
+wear_suffixes <- c("10h", "16h", "20h")
+common_stats <- c("mean", "peak30", "p95", "p99", "max")
+min_bias_n <- 30
+
+# --- bias ratios: (sim - valid) / valid --------------------------------------
+for (suffix in wear_suffixes) {
+  sim_cols <- names(missing_df)[grepl(paste0("_", suffix, "$"), names(missing_df))]
+  sim_cols <- sim_cols[!grepl("^n_valid_wear_minutes", sim_cols)]
+
+  for (sim_col in sim_cols) {
+    valid_col <- sub(paste0("_", suffix, "$"), "_valid", sim_col)
+    if (valid_col %in% names(missing_df)) {
+      bias_col <- paste0(sim_col, "_bias_ratio")
+      missing_df[[bias_col]] <- (missing_df[[sim_col]] - missing_df[[valid_col]]) /
+        missing_df[[valid_col]]
+    }
+  }
+}
+
+# --- metric metadata from column / stem names --------------------------------
+family_from_stem <- function(stem) {
+  dplyr::case_when(
+    grepl("steps_rf", stem) ~ "rfsteps",
+    grepl("steps_ssl", stem) ~ "sslsteps",
+    grepl("mims", stem) ~ "mims",
+    grepl("enmo", stem) ~ "enmo",
+    grepl("mad", stem) ~ "mad",
+    grepl("svm", stem) ~ "svm",
+    grepl("ac", stem) ~ "ac",
+    TRUE ~ NA_character_
+  )
+}
+
+statistic_from_stem <- function(stem) {
+  dplyr::case_when(
+    grepl("^daily_", stem) ~ "mean",
+    grepl("^peak_30_min_", stem) ~ "peak30",
+    grepl("^max_", stem) ~ "max",
+    grepl("^p100$", stem) | grepl("^p100_", stem) ~ "max",
+    grepl("^p[0-9]+", stem) ~ str_extract(stem, "^p[0-9]+"),
+    TRUE ~ NA_character_
+  )
+}
+
+annotate_metrics <- function(df) {
+  df %>%
+    mutate(
+      acc_family = family_from_stem(stem),
+      statistic_group = statistic_from_stem(stem),
+      predictor = stem
+    ) %>%
+    filter(!is.na(acc_family), !is.na(statistic_group))
+}
+
+# --- ICC helper --------------------------------------------------------------
+compute_iccs <- function(data, vars, id_var = "SEQN") {
+  map_dfr(vars, function(v) {
+    res <- tryCatch(
+      ICCest(x = data[[id_var]], y = data[[v]], data = data),
+      error = function(e) {
+        warning(sprintf("ICCest failed for '%s': %s", v, conditionMessage(e)))
+        NULL
+      }
+    )
+    if (is.null(res)) return(NULL)
+    tibble(
+      variable = v,
+      est = res$ICC,
+      lo = res$LowerCI,
+      hi = res$UpperCI,
+      N = res$N,
+      k = res$k
+    )
+  })
+}
+
+# --- interday ICC from daily CSVs --------------------------------------------
+daily_map <- list(
+  ac = ac,
+  mims = mims,
+  rfsteps = rfsteps,
+  sslsteps = sslsteps,
+  enmo = enmo,
+  mad = mad,
+  svm = svm
+)
+
+# Disambiguate bare percentile / max names within each family file
+canonical_daily_col <- function(col, family) {
+  if (col %in% c("SEQN", "PAXDAYM", "n_valid_wear_minutes")) return(NA_character_)
+
+  if (family == "rfsteps") {
+    return(case_when(
+      col == "daily_steps" ~ "daily_steps_rf",
+      col == "peak_30_min_steps" ~ "peak_30_min_steps_rf",
+      col == "max_steps" ~ "max_steps_rf",
+      col == "p100" ~ "max_steps_rf",
+      grepl("^p[0-9]+$", col) ~ paste0(col, "_steps_rf"),
+      TRUE ~ col
+    ))
+  }
+
+  if (family == "sslsteps") {
+    return(case_when(
+      col == "daily_steps" ~ "daily_steps_ssl",
+      col == "peak_30_min_steps" ~ "peak_30_min_steps_ssl",
+      col == "max_steps" ~ "max_steps_ssl",
+      col == "p100" ~ "max_steps_ssl",
+      grepl("^p[0-9]+$", col) ~ paste0(col, "_steps_ssl"),
+      TRUE ~ col
+    ))
+  }
+
+  case_when(
+    grepl("^p[0-9]+$", col) ~ paste0(col, "_", family),
+    col == "p100" ~ paste0("max_", family),
+    TRUE ~ col
+  )
+}
+
+interday_icc <- map_dfr(names(daily_map), function(family) {
+  dat <- daily_map[[family]]
+  old_names <- names(dat)
+  new_names <- vapply(old_names, canonical_daily_col, character(1), family = family)
+  keep <- which(!is.na(new_names))
+
+  dat2 <- dat %>%
+    select(SEQN, all_of(old_names[keep])) %>%
+    rename(!!!setNames(old_names[keep], new_names[keep]))
+
+  vars <- setdiff(names(dat2), "SEQN")
+  compute_iccs(dat2, vars) %>%
+    mutate(stem = variable) %>%
+    annotate_metrics() %>%
+    mutate(outcome = "interday_icc", wear = NA_character_)
+})
+
+# --- missingness ICC by wear threshold ---------------------------------------
+missingness_icc <- map_dfr(wear_suffixes, function(suffix) {
+  cols <- names(missing_df)[grepl(paste0("_", suffix, "$"), names(missing_df))]
+  cols <- cols[!grepl("^n_valid_wear_minutes", cols)]
+  cols <- cols[!grepl("_bias_ratio$", cols)]
+
+  compute_iccs(missing_df, cols) %>%
+    mutate(
+      stem = sub(paste0("_", suffix, "$"), "", variable),
+      outcome = "missingness_icc",
+      wear = suffix
+    ) %>%
+    annotate_metrics()
+})
+
+# --- bias summary: person-day -> person mean -> mean ± 95% CI across people --
+bias_cols <- names(missing_df)[grepl("_bias_ratio$", names(missing_df))]
+
+bias_long <- missing_df %>%
+  select(SEQN, all_of(bias_cols)) %>%
+  pivot_longer(-SEQN, names_to = "variable", values_to = "bias") %>%
+  mutate(
+    wear = str_extract(variable, "(10h|16h|20h)(?=_bias_ratio$)"),
+    stem = variable %>%
+      str_remove("_bias_ratio$") %>%
+      str_remove("_(10h|16h|20h)$")
+  ) %>%
+  filter(bias<1000000&bias>(-1000000)) %>%
+  annotate_metrics()
+
+bias_person <- bias_long %>%
+  group_by(SEQN, predictor, stem, acc_family, statistic_group, wear) %>%
+  summarise(bias_abs = mean(abs(bias)), .groups = "drop")
+
+bias_summary <- bias_person %>%
+  group_by(predictor, stem, acc_family, statistic_group, wear) %>%
+  summarise(
+    n = n(),
+    est = mean(bias_abs),
+    se = sd(bias_abs) / sqrt(n),
+    lo = est - qt(0.975, df = pmax(n - 1, 1)) * se,
+    hi = est + qt(0.975, df = pmax(n - 1, 1)) * se,
+    .groups = "drop"
+  ) %>%
+  filter(n >= min_bias_n) %>%
+  mutate(outcome = "bias_ratio")
+
+# --- measure configs ---------------------------------------------------------
+cfg_icc_interday <- list(
+  ref = 0.75, log = FALSE, label = "ICC", short = "Interday ICC"
+)
+cfg_icc_miss <- function(wear) {
+  list(
+    ref = 0.75, log = FALSE, label = "ICC",
+    short = paste0("Missingness ICC (", wear, ")")
+  )
+}
+cfg_bias <- function(wear) {
+  list(
+    ref = 0, log = FALSE, label = "Mean |bias ratio|",
+    short = paste0("Mean |bias ratio| (", wear, ")")
+  )
+}
+
+# --- shared theme / layers ---------------------------------------------------
+theme_forest <- theme_minimal(base_size = 11) +
+  theme(
+    panel.grid.minor   = element_blank(),
+    panel.grid.major.y = element_blank(),
+    strip.text.y       = element_text(angle = 0, hjust = 0, face = "bold"),
+    strip.background   = element_blank(),
+    legend.position    = "none"
+  )
+
+forest_layers <- function(cfg) {
+  list(
+    geom_vline(xintercept = cfg$ref, linetype = "dashed", colour = "grey40"),
+    geom_errorbar(orientation = "y", width = 0.25, linewidth = 0.5),
+    geom_point(size = 2),
+    if (cfg$log) scale_x_log10(),
+    labs(x = paste0(cfg$label, " (95% CI", if (cfg$log) ", log scale)" else ")"), y = NULL)
+  )
+}
+
+plot_by_group <- function(data, cfg, group) {
+  data %>%
+    mutate(predictor = fct_reorder(predictor, est)) %>%
+    ggplot(aes(x = est, y = predictor, xmin = lo, xmax = hi, colour = {{ group }})) +
+    forest_layers(cfg) +
+    facet_grid(rows = vars({{ group }}), scales = "free_y", space = "free_y", switch = "y") +
+    theme_forest +
+    theme(
+      axis.text.y        = element_text(size = 5),
+      strip.placement    = "outside",
+      strip.text.y.left  = element_text(angle = 0, hjust = 1),
+      panel.spacing.y    = unit(2, "pt"),
+      legend.position    = "none"
+    ) +
+    scale_y_discrete(expand = expansion(add = 0.6)) +
+    labs(title = paste0(cfg$short, " by ", rlang::as_label(rlang::enquo(group))))
+}
+
+summarise_forest <- function(data, cfg, group,
+                             common_only = FALSE,
+                             common_stats = c("mean", "peak30", "p95", "p99", "max")) {
+  data <- data %>% filter(!is.na({{ group }}))
+
+  if (common_only) {
+    data <- data %>% filter(statistic_group %in% common_stats)
+  }
+
+  summ <- data %>%
+    group_by({{ group }}) %>%
+    summarise(
+      n    = n(),
+      mid  = if (cfg$log) mean(log(est)) else mean(est),
+      s    = if (cfg$log) sd(log(est))   else sd(est),
+      .groups = "drop"
+    ) %>%
+    mutate(
+      mean  = if (cfg$log) exp(mid) else mid,
+      lo    = if (cfg$log) exp(mid - s) else mid - s,
+      hi    = if (cfg$log) exp(mid + s) else mid + s,
+      label = paste0({{ group }}, " (n=", n, ")")
+    )
+
+  ggplot(summ, aes(x = mean, y = fct_reorder(label, mean), xmin = lo, xmax = hi)) +
+    geom_vline(xintercept = cfg$ref, linetype = "dashed", colour = "grey40") +
+    geom_errorbar(orientation = "y", width = 0.25, linewidth = 0.5) +
+    geom_point(size = 3) +
+    { if (cfg$log) scale_x_log10() } +
+    labs(
+      x = paste0(
+        "Mean ", cfg$label, " (±1 SD across predictors",
+        if (cfg$log) ", geometric, log scale)" else ")"
+      ),
+      y = NULL,
+      title = paste0(cfg$short, " by ", rlang::as_label(rlang::enquo(group))),
+      subtitle = if (common_only) "Sensitivity: statistics shared across all families" else NULL
+    ) +
+    theme_minimal(base_size = 11) +
+    theme(
+      panel.grid.minor = element_blank(),
+      panel.grid.major.y = element_blank()
+    )
+}
+
+```
+
+## Methods
+
+- **Interday ICC:** `ICCest` on `*_daily.csv` metrics, clustered by `SEQN`
+- **Missingness ICC:** same estimator on `_10h` / `_16h` / `_20h` columns (separate slide sets); `_valid` not plotted
+- **Bias ratio:** `(simulated − valid) / valid`; mean within person across days, then |mean| ± 95% CI across people; drop non-finite values; omit predictors with n < 30
+- **Aggregation:** mean ± 1 SD of predictor-level estimates within ACC family or statistic; matched statistics = `mean`, `peak30`, `p95`, `p99`, `max`
+- **Reference lines:** ICC = 0.75; bias ratio = 0
+- **Family labels:** aligned with ACM (`rfsteps`, `sslsteps`, `ac`, `mims`, `enmo`, `mad`, `svm`)
+
+## Interday ICC by ACC Family
+
+```{r}
+plot_by_group(interday_icc, cfg_icc_interday, acc_family)
+```
+
+## Interday ICC by ACC Family (aggregated)
+
+```{r}
+summarise_forest(interday_icc, cfg_icc_interday, acc_family)
+```
+
+## Interday ICC by ACC Family - Matched Statistics Only
+
+```{r}
+summarise_forest(interday_icc, cfg_icc_interday, acc_family, common_only = TRUE)
+```
+
+## Interday ICC by Statistic
+
+```{r}
+plot_by_group(interday_icc, cfg_icc_interday, statistic_group)
+```
+
+## Interday ICC by Statistic (aggregated)
+
+```{r}
+summarise_forest(interday_icc, cfg_icc_interday, statistic_group)
+```
+
+## Missingness ICC (10h) by ACC Family
+
+```{r}
+plot_by_group(filter(missingness_icc, wear == "10h"), cfg_icc_miss("10h"), acc_family)
+```
+
+## Missingness ICC (10h) by ACC Family (aggregated)
+
+```{r}
+summarise_forest(filter(missingness_icc, wear == "10h"), cfg_icc_miss("10h"), acc_family)
+```
+
+## Missingness ICC (10h) by ACC Family - Matched Statistics Only
+
+```{r}
+summarise_forest(filter(missingness_icc, wear == "10h"), cfg_icc_miss("10h"), acc_family, common_only = TRUE)
+```
+
+## Missingness ICC (10h) by Statistic
+
+```{r}
+plot_by_group(filter(missingness_icc, wear == "10h"), cfg_icc_miss("10h"), statistic_group)
+```
+
+## Missingness ICC (10h) by Statistic (aggregated)
+
+```{r}
+summarise_forest(filter(missingness_icc, wear == "10h"), cfg_icc_miss("10h"), statistic_group)
+```
+
+## Missingness ICC (16h) by ACC Family
+
+```{r}
+plot_by_group(filter(missingness_icc, wear == "16h"), cfg_icc_miss("16h"), acc_family)
+```
+
+## Missingness ICC (16h) by ACC Family (aggregated)
+
+```{r}
+summarise_forest(filter(missingness_icc, wear == "16h"), cfg_icc_miss("16h"), acc_family)
+```
+
+## Missingness ICC (16h) by ACC Family - Matched Statistics Only
+
+```{r}
+summarise_forest(filter(missingness_icc, wear == "16h"), cfg_icc_miss("16h"), acc_family, common_only = TRUE)
+```
+
+## Missingness ICC (16h) by Statistic
+
+```{r}
+plot_by_group(filter(missingness_icc, wear == "16h"), cfg_icc_miss("16h"), statistic_group)
+```
+
+## Missingness ICC (16h) by Statistic (aggregated)
+
+```{r}
+summarise_forest(filter(missingness_icc, wear == "16h"), cfg_icc_miss("16h"), statistic_group)
+```
+
+## Missingness ICC (20h) by ACC Family
+
+```{r}
+plot_by_group(filter(missingness_icc, wear == "20h"), cfg_icc_miss("20h"), acc_family)
+```
+
+## Missingness ICC (20h) by ACC Family (aggregated)
+
+```{r}
+summarise_forest(filter(missingness_icc, wear == "20h"), cfg_icc_miss("20h"), acc_family)
+```
+
+## Missingness ICC (20h) by ACC Family - Matched Statistics Only
+
+```{r}
+summarise_forest(filter(missingness_icc, wear == "20h"), cfg_icc_miss("20h"), acc_family, common_only = TRUE)
+```
+
+## Missingness ICC (20h) by Statistic
+
+```{r}
+plot_by_group(filter(missingness_icc, wear == "20h"), cfg_icc_miss("20h"), statistic_group)
+```
+
+## Missingness ICC (20h) by Statistic (aggregated)
+
+```{r}
+summarise_forest(filter(missingness_icc, wear == "20h"), cfg_icc_miss("20h"), statistic_group)
+```
+
+## Bias Ratio (10h) by ACC Family
+
+```{r}
+plot_by_group(filter(bias_summary, wear == "10h"), cfg_bias("10h"), acc_family)
+```
+
+## Bias Ratio (10h) by ACC Family (aggregated)
+
+```{r}
+summarise_forest(filter(bias_summary, wear == "10h"), cfg_bias("10h"), acc_family)
+```
+
+## Bias Ratio (10h) by ACC Family - Matched Statistics Only
+
+```{r}
+summarise_forest(filter(bias_summary, wear == "10h"), cfg_bias("10h"), acc_family, common_only = TRUE)
+```
+
+## Bias Ratio (10h) by Statistic
+
+```{r}
+plot_by_group(filter(bias_summary, wear == "10h"), cfg_bias("10h"), statistic_group)
+```
+
+## Bias Ratio (10h) by Statistic (aggregated)
+
+```{r}
+summarise_forest(filter(bias_summary, wear == "10h"), cfg_bias("10h"), statistic_group)
+```
+
+## Bias Ratio (16h) by ACC Family
+
+```{r}
+plot_by_group(filter(bias_summary, wear == "16h"), cfg_bias("16h"), acc_family)
+```
+
+## Bias Ratio (16h) by ACC Family (aggregated)
+
+```{r}
+summarise_forest(filter(bias_summary, wear == "16h"), cfg_bias("16h"), acc_family)
+```
+
+## Bias Ratio (16h) by ACC Family - Matched Statistics Only
+
+```{r}
+summarise_forest(filter(bias_summary, wear == "16h"), cfg_bias("16h"), acc_family, common_only = TRUE)
+```
+
+## Bias Ratio (16h) by Statistic
+
+```{r}
+plot_by_group(filter(bias_summary, wear == "16h"), cfg_bias("16h"), statistic_group)
+```
+
+## Bias Ratio (16h) by Statistic (aggregated)
+
+```{r}
+summarise_forest(filter(bias_summary, wear == "16h"), cfg_bias("16h"), statistic_group)
+```
+
+## Bias Ratio (20h) by ACC Family
+
+```{r}
+plot_by_group(filter(bias_summary, wear == "20h"), cfg_bias("20h"), acc_family)
+```
+
+## Bias Ratio (20h) by ACC Family (aggregated)
+
+```{r}
+summarise_forest(filter(bias_summary, wear == "20h"), cfg_bias("20h"), acc_family)
+```
+
+## Bias Ratio (20h) by ACC Family - Matched Statistics Only
+
+```{r}
+summarise_forest(filter(bias_summary, wear == "20h"), cfg_bias("20h"), acc_family, common_only = TRUE)
+```
+
+## Bias Ratio (20h) by Statistic
+
+```{r}
+plot_by_group(filter(bias_summary, wear == "20h"), cfg_bias("20h"), statistic_group)
+```
+
+## Bias Ratio (20h) by Statistic (aggregated)
+
+```{r}
+summarise_forest(filter(bias_summary, wear == "20h"), cfg_bias("20h"), statistic_group)
+```

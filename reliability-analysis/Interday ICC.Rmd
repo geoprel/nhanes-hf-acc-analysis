@@ -24,7 +24,9 @@ library(dplyr)
 library(purrr)
 library(tibble)
 
-source(file.path(dirname(knitr::current_input(dir = TRUE)), "..", "repo_paths.R"))
+# source(file.path(dirname(knitr::current_input(dir = TRUE)), "..", "repo_paths.R"))
+source(file.path("..", "repo_paths.R"))
+
 data_dir <- reliability_data_dir
 
 ac <- read.csv(file.path(data_dir, "ac_daily.csv")) %>% mutate(SEQN = as.factor(SEQN))
@@ -42,24 +44,14 @@ svm <- read.csv(file.path(data_dir, "svm_daily.csv"))%>%mutate(SEQN=as.factor(SE
 ## Activity Counts
 
 ```{r}
-icc_p90_ac <- ICCest(SEQN, p90, data = ac)
 icc_actotal <- ICCest(SEQN, daily_ac, data = ac)
 icc_peak30min_ac <- ICCest(SEQN, peak_30_min_ac, data = ac)
-icc_p70_ac <- ICCest(SEQN, p70, data = ac)
-icc_p75_ac <- ICCest(SEQN, p75, data = ac)
-icc_p80_ac <- ICCest(SEQN, p80, data = ac)
-icc_p85_ac <- ICCest(SEQN, p85, data = ac)
-icc_p95_ac <- ICCest(SEQN, p95, data = ac)
-icc_p99_ac <- ICCest(SEQN, p99, data = ac)
+icc_p95_ac <- ICCest(SEQN, p95_ac, data = ac)
+icc_p99_ac <- ICCest(SEQN, p99_ac, data = ac)
 icc_maxac <- ICCest(SEQN, max_ac, data = ac)
 
 # Named list of your ICCest results
 icc_list_ac <- list(
-  "P70"          = icc_p70_ac,
-  "P75"          = icc_p75_ac,
-  "P80"          = icc_p80_ac,
-  "P85"          = icc_p85_ac,
-  "P90"          = icc_p90_ac,
   "P95"          = icc_p95_ac,
   "P99"          = icc_p99_ac,
   "Daily AC"     = icc_actotal,
@@ -107,24 +99,14 @@ print(p)
 ## MIMS
 
 ```{r}
-icc_p90_mims <- ICCest(SEQN, p90, data = mims)
 icc_mimstotal <- ICCest(SEQN, daily_mims, data = mims)
 icc_peak30min_mims <- ICCest(SEQN, peak_30_min_mims, data = mims)
-icc_p70_mims <- ICCest(SEQN, p70, data = mims)
-icc_p75_mims <- ICCest(SEQN, p75, data = mims)
-icc_p80_mims <- ICCest(SEQN, p80, data = mims)
-icc_p85_mims <- ICCest(SEQN, p85, data = mims)
-icc_p95_mims <- ICCest(SEQN, p95, data = mims)
-icc_p99_mims <- ICCest(SEQN, p99, data = mims)
+icc_p95_mims <- ICCest(SEQN, p95_mims, data = mims)
+icc_p99_mims <- ICCest(SEQN, p99_mims, data = mims)
 icc_maxmims <- ICCest(SEQN, max_mims, data = mims)
 
 # Named list of your ICCest results
 icc_list_mims <- list(
-  "P70"          = icc_p70_mims,
-  "P75"          = icc_p75_mims,
-  "P80"          = icc_p80_mims,
-  "P85"          = icc_p85_mims,
-  "P90"          = icc_p90_mims,
   "P95"          = icc_p95_mims,
   "P99"          = icc_p99_mims,
   "Daily MIMSC"     = icc_mimstotal,
@@ -172,24 +154,14 @@ print(p)
 ## RF Steps
 
 ```{r}
-icc_p90_rf <- ICCest(SEQN, p90, data = rfsteps)
-icc_stepstotal_rf <- ICCest(SEQN, daily_steps, data = rfsteps)
-icc_peak30min_rf <- ICCest(SEQN, peak_30_min_steps, data = rfsteps)
-icc_p70_rf <- ICCest(SEQN, p70, data = rfsteps)
-icc_p75_rf <- ICCest(SEQN, p75, data = rfsteps)
-icc_p80_rf <- ICCest(SEQN, p80, data = rfsteps)
-icc_p85_rf <- ICCest(SEQN, p85, data = rfsteps)
-icc_p95_rf <- ICCest(SEQN, p95, data = rfsteps)
-icc_p99_rf <- ICCest(SEQN, p99, data = rfsteps)
-icc_maxsteps_rf <- ICCest(SEQN, max_steps, data = rfsteps)
+icc_stepstotal_rf <- ICCest(SEQN, daily_rfsteps, data = rfsteps)
+icc_peak30min_rf <- ICCest(SEQN, peak_30_min_rfsteps, data = rfsteps)
+icc_p95_rf <- ICCest(SEQN, p95_rfsteps, data = rfsteps)
+icc_p99_rf <- ICCest(SEQN, p99_rfsteps, data = rfsteps)
+icc_maxsteps_rf <- ICCest(SEQN, max_rfsteps, data = rfsteps)
 
 # Named list of your ICCest results
 icc_list_rf <- list(
-  "P70"          = icc_p70_rf,
-  "P75"          = icc_p75_rf,
-  "P80"          = icc_p80_rf,
-  "P85"          = icc_p85_rf,
-  "P90"          = icc_p90_rf,
   "P95"          = icc_p95_rf,
   "P99"          = icc_p99_rf,
   "Daily Steps"     = icc_stepstotal_rf,
@@ -237,24 +209,14 @@ print(p)
 ## SSL Steps
 
 ```{r}
-icc_p90_ssl <- ICCest(SEQN, p90, data = sslsteps)
-icc_stepstotal_ssl <- ICCest(SEQN, daily_steps, data = sslsteps)
-icc_peak30min_ssl <- ICCest(SEQN, peak_30_min_steps, data = sslsteps)
-icc_p70_ssl <- ICCest(SEQN, p70, data = sslsteps)
-icc_p75_ssl <- ICCest(SEQN, p75, data = sslsteps)
-icc_p80_ssl <- ICCest(SEQN, p80, data = sslsteps)
-icc_p85_ssl <- ICCest(SEQN, p85, data = sslsteps)
-icc_p95_ssl <- ICCest(SEQN, p95, data = sslsteps)
-icc_p99_ssl <- ICCest(SEQN, p99, data = sslsteps)
-icc_maxsteps_ssl <- ICCest(SEQN, max_steps, data = sslsteps)
+icc_stepstotal_ssl <- ICCest(SEQN, daily_sslsteps, data = sslsteps)
+icc_peak30min_ssl <- ICCest(SEQN, peak_30_min_sslsteps, data = sslsteps)
+icc_p95_ssl <- ICCest(SEQN, p95_sslsteps, data = sslsteps)
+icc_p99_ssl <- ICCest(SEQN, p99_sslsteps, data = sslsteps)
+icc_maxsteps_ssl <- ICCest(SEQN, max_sslsteps, data = sslsteps)
 
 # Named list of your ICCest results
 icc_list_ssl <- list(
-  "P70"          = icc_p70_ssl,
-  "P75"          = icc_p75_ssl,
-  "P80"          = icc_p80_ssl,
-  "P85"          = icc_p85_ssl,
-  "P90"          = icc_p90_ssl,
   "P95"          = icc_p95_ssl,
   "P99"          = icc_p99_ssl,
   "Daily Steps"     = icc_stepstotal_ssl,
@@ -300,24 +262,14 @@ print(p)
 ## ENMO
 
 ```{r}
-icc_p90_enmo <- ICCest(SEQN, p90, data = enmo)
 icc_total_enmo <- ICCest(SEQN, daily_enmo, data = enmo)
 icc_peak_30_min_enmo <- ICCest(SEQN, peak_30_min_enmo, data = enmo)
-icc_p70_enmo <- ICCest(SEQN, p70, data = enmo)
-icc_p75_enmo <- ICCest(SEQN, p75, data = enmo)
-icc_p80_enmo <- ICCest(SEQN, p80, data = enmo)
-icc_p85_enmo <- ICCest(SEQN, p85, data = enmo)
-icc_p95_enmo <- ICCest(SEQN, p95, data = enmo)
-icc_p99_enmo <- ICCest(SEQN, p99, data = enmo)
-icc_p100_enmo <- ICCest(SEQN, p100, data = enmo)
+icc_p95_enmo <- ICCest(SEQN, p95_enmo, data = enmo)
+icc_p99_enmo <- ICCest(SEQN, p99_enmo, data = enmo)
+icc_p100_enmo <- ICCest(SEQN, p100_enmo, data = enmo)
 
 # Named list of your ICCest results
 icc_list_enmo <- list(
-  "P70"          = icc_p70_enmo,
-  "P75"          = icc_p75_enmo,
-  "P80"          = icc_p80_enmo,
-  "P85"          = icc_p85_enmo,
-  "P90"          = icc_p90_enmo,
   "P95"          = icc_p95_enmo,
   "P99"          = icc_p99_enmo,
   "Daily Total"     = icc_total_enmo,
@@ -363,24 +315,14 @@ print(p)
 ## SVM
 
 ```{r}
-icc_p90_svm <- ICCest(SEQN, p90, data = svm)
 icc_total_svm <- ICCest(SEQN, daily_svm, data = svm)
 icc_peak_30_min_svm <- ICCest(SEQN, peak_30_min_svm, data = svm)
-icc_p70_svm <- ICCest(SEQN, p70, data = svm)
-icc_p75_svm <- ICCest(SEQN, p75, data = svm)
-icc_p80_svm <- ICCest(SEQN, p80, data = svm)
-icc_p85_svm <- ICCest(SEQN, p85, data = svm)
-icc_p95_svm <- ICCest(SEQN, p95, data = svm)
-icc_p99_svm <- ICCest(SEQN, p99, data = svm)
-icc_p100_svm <- ICCest(SEQN, p100, data = svm)
+icc_p95_svm <- ICCest(SEQN, p95_svm, data = svm)
+icc_p99_svm <- ICCest(SEQN, p99_svm, data = svm)
+icc_p100_svm <- ICCest(SEQN, p100_svm, data = svm)
 
 # Named list of your ICCest results
 icc_list_svm <- list(
-  "P70"          = icc_p70_svm,
-  "P75"          = icc_p75_svm,
-  "P80"          = icc_p80_svm,
-  "P85"          = icc_p85_svm,
-  "P90"          = icc_p90_svm,
   "P95"          = icc_p95_svm,
   "P99"          = icc_p99_svm,
   "Daily Total"     = icc_total_svm,
@@ -426,24 +368,14 @@ print(p)
 ## MAD
 
 ```{r}
-icc_p90_mad <- ICCest(SEQN, p90, data = mad)
 icc_total_mad <- ICCest(SEQN, daily_mad, data = mad)
 icc_peak_30_min_mad <- ICCest(SEQN, peak_30_min_mad, data = mad)
-icc_p70_mad <- ICCest(SEQN, p70, data = mad)
-icc_p75_mad <- ICCest(SEQN, p75, data = mad)
-icc_p80_mad <- ICCest(SEQN, p80, data = mad)
-icc_p85_mad <- ICCest(SEQN, p85, data = mad)
-icc_p95_mad <- ICCest(SEQN, p95, data = mad)
-icc_p99_mad <- ICCest(SEQN, p99, data = mad)
-icc_p100_mad <- ICCest(SEQN, p100, data = mad)
+icc_p95_mad <- ICCest(SEQN, p95_mad, data = mad)
+icc_p99_mad <- ICCest(SEQN, p99_mad, data = mad)
+icc_p100_mad <- ICCest(SEQN, p100_mad, data = mad)
 
 # Named list of your ICCest results
 icc_list_mad <- list(
-  "P70"          = icc_p70_mad,
-  "P75"          = icc_p75_mad,
-  "P80"          = icc_p80_mad,
-  "P85"          = icc_p85_mad,
-  "P90"          = icc_p90_mad,
   "P95"          = icc_p95_mad,
   "P99"          = icc_p99_mad,
   "Daily Total"     = icc_total_mad,

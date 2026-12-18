@@ -26,7 +26,7 @@ Minute-level activity counts, MIMS, and step counts (RF and SSL) from Lily Koffm
 
 Download the CSV files into [`feature_extraction/physionet-data/`](feature_extraction/physionet-data/).
 
-Run [`feature_extraction/timeseries_features/physionet-feature-extraction.ipynb`](feature_extraction/timeseries_features/physionet-feature-extraction.ipynb). This writes person-level CSVs under `feature_extraction/timeseries_features/` (including `ac_features.csv`, `mims_features.csv`, and related files used by survival notebooks).
+Run [`feature_extraction/timeseries_features/physionet-feature-extraction.ipynb`](feature_extraction/timeseries_features/physionet-feature-extraction.ipynb). This writes person-level CSVs under `feature_extraction/timeseries_features/` (including `ac_features.csv`, `mims_features.csv`, and related files used by survival notebooks) and also saves the list HF_SEQN_sufficient_wear.csv in the data folder, which is called by later notebooks.
 
 ### 2.2 Raw ACC features (ENMO, SVM, MAD)
 

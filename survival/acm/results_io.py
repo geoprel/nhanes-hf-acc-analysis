@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
+import matplotlib.pyplot as plt
 import pandas as pd
 
 HERE = Path(__file__).resolve().parent
@@ -320,6 +322,106 @@ def save_calibration(
     return upsert_results(
         frame, "calibration.csv", keys=("acc_family", "covar_set", "n_groups")
     )
+
+
+_CALIBRATION_GROUP_LABELS = {3: "tertiles", 5: "quintiles", 10: "deciles"}
+CALIBRATION_PLOTS_DIR = HERE / "calibration-plots"
+
+
+def covar_set_filename_label(covar_set: str) -> str:
+    if covar_set == "full":
+        return "fullcovar"
+    if covar_set == "small":
+        return "smallcovar"
+    return str(covar_set)
+
+
+def calibration_group_label(n_groups: int) -> str:
+    try:
+        return _CALIBRATION_GROUP_LABELS[int(n_groups)]
+    except KeyError as e:
+        raise ValueError(
+            f"Unsupported n_groups for calibration plots: {n_groups}"
+        ) from e
+
+
+def _sanitize_filename_part(part: str) -> str:
+    return re.sub(r"[^\w.\-]+", "_", str(part))
+
+
+def save_all_calibration_plots(
+    cal_by_group,
+    cal_summary: pd.DataFrame,
+    cal_risks,
+    n_groups: int,
+    *,
+    acc_family: str,
+    covar_set: str,
+    n_cal: int,
+    out_dir: Path | None = None,
+    file_tag: str | None = None,
+) -> list[Path]:
+    """Save one Nam-D'Agostino calibration PNG per model; no inline display."""
+    out_dir = CALIBRATION_PLOTS_DIR if out_dir is None else Path(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    group_word = calibration_group_label(n_groups)
+    covar_word = covar_set_filename_label(covar_set)
+    suffix = f"_{file_tag}" if file_tag else ""
+
+    saved: list[Path] = []
+    for name in cal_risks:
+        bg = cal_by_group[name]
+        label = name if name == "baseline" else f"baseline + {name}"
+        row = cal_summary.loc[cal_summary["model"] == label].iloc[0]
+
+        pred_slug = _sanitize_filename_part(name)
+        fname = f"{acc_family}_{covar_word}_{pred_slug}_{group_word}{suffix}.png"
+        path = out_dir / fname
+
+        fig, ax = plt.subplots(figsize=(3.4, 3.2))
+        ax.plot([0, 1], [0, 1], color="gray", linestyle="--", linewidth=0.9)
+        ax.scatter(bg["p_mean"], bg["o_mean"], s=40, color="steelblue", zorder=3)
+        for _, r in bg.iterrows():
+            ax.annotate(
+                str(int(r["group"])),
+                (r["p_mean"], r["o_mean"]),
+                textcoords="offset points",
+                xytext=(4, 4),
+                fontsize=7,
+                color="0.35",
+            )
+        lim = max(bg["p_mean"].max(), bg["o_mean"].max(), 0.05) * 1.15
+        ax.set_xlim(0, lim)
+        ax.set_ylim(0, lim)
+        ax.set_xlabel("Mean predicted 5y risk")
+        ax.set_ylabel("Observed event rate")
+        ax.set_title(
+            f"{label}\nNam-D'Agostino ({group_word}, n={n_cal})",
+            fontsize=9,
+        )
+        chi2_text = (
+            f"$\\chi^2$ = {row['chi2']:.2f}, df = {int(row['df'])}, p = {row['p']:.3g}"
+        )
+        ax.text(
+            0.05,
+            0.95,
+            chi2_text,
+            transform=ax.transAxes,
+            fontsize=8,
+            verticalalignment="top",
+            bbox=dict(
+                boxstyle="round",
+                facecolor="white",
+                alpha=0.85,
+                edgecolor="0.8",
+            ),
+        )
+        fig.tight_layout()
+        fig.savefig(path, dpi=150, bbox_inches="tight")
+        plt.close(fig)
+        print(f"Saved {path}")
+        saved.append(path)
+    return saved
 
 
 def save_c_index_and_hr(

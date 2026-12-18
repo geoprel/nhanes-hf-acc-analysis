@@ -24,7 +24,7 @@ library(dplyr)
 library(purrr)
 library(tibble)
 
-source(file.path(dirname(knitr::current_input(dir = TRUE)), "..", "repo_paths.R"))
+source(file.path("..", "repo_paths.R"))
 data_dir <- reliability_data_dir
 
 df <- read.csv(file.path(data_dir, "missingness_acc_data.csv")) %>%
@@ -141,8 +141,7 @@ icc_parsed <- icc_summary %>%
   )
 # --- Set ordering: metrics in logical order, suffixes 10h -> 16h -> 20h -> valid ---
 metric_order <- c(
-  "daily", "peak_30_min", "p70", "p75", "p80",
-  "p85", "p90", "p95", "p99", "max"
+  "daily", "peak_30_min", "p95", "p99", "max"
 )
 suffix_order <- c("10h", "16h", "20h", "full")
 

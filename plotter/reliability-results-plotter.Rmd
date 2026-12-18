@@ -21,7 +21,7 @@ library(purrr)
 library(tibble)
 library(ICC)
 
-source(file.path(dirname(knitr::current_input(dir = TRUE)), "..", "repo_paths.R"))
+source(file.path("..", "repo_paths.R"))
 data_dir <- reliability_data_dir
 
 missing_df <- read.csv(file.path(data_dir, "missingness_acc_data.csv")) %>%
@@ -65,8 +65,8 @@ for (suffix in wear_suffixes) {
 # --- metric metadata from column / stem names --------------------------------
 family_from_stem <- function(stem) {
   dplyr::case_when(
-    grepl("steps_rf", stem) ~ "rfsteps",
-    grepl("steps_ssl", stem) ~ "sslsteps",
+    grepl("rfsteps|steps_rf",   stem) ~ "rfsteps",
+    grepl("sslsteps|steps_ssl", stem) ~ "sslsteps",
     grepl("mims", stem) ~ "mims",
     grepl("enmo", stem) ~ "enmo",
     grepl("mad", stem) ~ "mad",
@@ -350,12 +350,6 @@ plot_by_group(interday_icc, cfg_icc_interday, acc_family)
 summarise_forest(interday_icc, cfg_icc_interday, acc_family)
 ```
 
-## Interday ICC by ACC Family - Matched Statistics Only
-
-```{r}
-summarise_forest(interday_icc, cfg_icc_interday, acc_family, common_only = TRUE)
-```
-
 ## Interday ICC by Statistic
 
 ```{r}
@@ -378,12 +372,6 @@ plot_by_group(filter(missingness_icc, wear == "10h"), cfg_icc_miss("10h"), acc_f
 
 ```{r}
 summarise_forest(filter(missingness_icc, wear == "10h"), cfg_icc_miss("10h"), acc_family)
-```
-
-## Missingness ICC (10h) by ACC Family - Matched Statistics Only
-
-```{r}
-summarise_forest(filter(missingness_icc, wear == "10h"), cfg_icc_miss("10h"), acc_family, common_only = TRUE)
 ```
 
 ## Missingness ICC (10h) by Statistic
@@ -410,12 +398,6 @@ plot_by_group(filter(missingness_icc, wear == "16h"), cfg_icc_miss("16h"), acc_f
 summarise_forest(filter(missingness_icc, wear == "16h"), cfg_icc_miss("16h"), acc_family)
 ```
 
-## Missingness ICC (16h) by ACC Family - Matched Statistics Only
-
-```{r}
-summarise_forest(filter(missingness_icc, wear == "16h"), cfg_icc_miss("16h"), acc_family, common_only = TRUE)
-```
-
 ## Missingness ICC (16h) by Statistic
 
 ```{r}
@@ -438,12 +420,6 @@ plot_by_group(filter(missingness_icc, wear == "20h"), cfg_icc_miss("20h"), acc_f
 
 ```{r}
 summarise_forest(filter(missingness_icc, wear == "20h"), cfg_icc_miss("20h"), acc_family)
-```
-
-## Missingness ICC (20h) by ACC Family - Matched Statistics Only
-
-```{r}
-summarise_forest(filter(missingness_icc, wear == "20h"), cfg_icc_miss("20h"), acc_family, common_only = TRUE)
 ```
 
 ## Missingness ICC (20h) by Statistic
@@ -470,12 +446,6 @@ plot_by_group(filter(bias_summary, wear == "10h"), cfg_bias("10h"), acc_family)
 summarise_forest(filter(bias_summary, wear == "10h"), cfg_bias("10h"), acc_family)
 ```
 
-## Bias Ratio (10h) by ACC Family - Matched Statistics Only
-
-```{r}
-summarise_forest(filter(bias_summary, wear == "10h"), cfg_bias("10h"), acc_family, common_only = TRUE)
-```
-
 ## Bias Ratio (10h) by Statistic
 
 ```{r}
@@ -500,12 +470,6 @@ plot_by_group(filter(bias_summary, wear == "16h"), cfg_bias("16h"), acc_family)
 summarise_forest(filter(bias_summary, wear == "16h"), cfg_bias("16h"), acc_family)
 ```
 
-## Bias Ratio (16h) by ACC Family - Matched Statistics Only
-
-```{r}
-summarise_forest(filter(bias_summary, wear == "16h"), cfg_bias("16h"), acc_family, common_only = TRUE)
-```
-
 ## Bias Ratio (16h) by Statistic
 
 ```{r}
@@ -528,12 +492,6 @@ plot_by_group(filter(bias_summary, wear == "20h"), cfg_bias("20h"), acc_family)
 
 ```{r}
 summarise_forest(filter(bias_summary, wear == "20h"), cfg_bias("20h"), acc_family)
-```
-
-## Bias Ratio (20h) by ACC Family - Matched Statistics Only
-
-```{r}
-summarise_forest(filter(bias_summary, wear == "20h"), cfg_bias("20h"), acc_family, common_only = TRUE)
 ```
 
 ## Bias Ratio (20h) by Statistic

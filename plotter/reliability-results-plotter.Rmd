@@ -229,11 +229,11 @@ bias_summary <- bias_person %>%
 
 # --- measure configs ---------------------------------------------------------
 cfg_icc_interday <- list(
-  ref = 0.75, log = FALSE, label = "ICC", short = "Interday ICC"
+  ref = 0.8, log = FALSE, label = "ICC", short = "Interday ICC"
 )
 cfg_icc_miss <- function(wear) {
   list(
-    ref = 0.75, log = FALSE, label = "ICC",
+    ref = 0.8, log = FALSE, label = "ICC",
     short = paste0("Missingness ICC (", wear, ")")
   )
 }
@@ -282,60 +282,127 @@ plot_by_group <- function(data, cfg, group) {
     labs(title = paste0(cfg$short, " by ", rlang::as_label(rlang::enquo(group))))
 }
 
-summarise_forest <- function(data, cfg, group,
-                             common_only = FALSE,
-                             common_stats = c("mean", "peak30", "p95", "p99", "max")) {
-  data <- data %>% filter(!is.na({{ group }}))
+summarise_forest <- function(
+    data,
+    cfg,
+    group,
+    color_by = NULL,          # string; default = the "opposite" of `group`
+    outcome_label = "",
+    common_only = FALSE,
+    jitter = TRUE,
+    matched_stats = COMMON_STATS
+) {
+  group_quo <- rlang::enquo(group)
+  group_nm  <- rlang::as_name(group_quo)
+  group_lab <- rlang::as_label(group_quo)
 
-  if (common_only) {
-    data <- data %>% filter(statistic_group %in% common_stats)
+  # colour by the opposite grouping variable
+  color_nm <- if (!is.null(color_by)) {
+    color_by
+  } else if (group_nm == "acc_family") {
+    "statistic_group"
+  } else {
+    "acc_family"
   }
+  color_title <- c(acc_family = "Family", statistic_group = "Statistic")[[color_nm]]
+  if (is.na(color_title)) color_title <- color_nm
 
-  summ <- data %>%
-    group_by({{ group }}) %>%
-    summarise(
-      n    = n(),
-      mid  = if (cfg$log) mean(log(est)) else mean(est),
-      s    = if (cfg$log) sd(log(est))   else sd(est),
-      .groups = "drop"
-    ) %>%
-    mutate(
-      mean  = if (cfg$log) exp(mid) else mid,
-      lo    = if (cfg$log) exp(mid - s) else mid - s,
-      hi    = if (cfg$log) exp(mid + s) else mid + s,
-      label = paste0({{ group }}, " (n=", n, ")")
+  title_prefix <- if (nzchar(outcome_label)) paste0(outcome_label, ": ") else ""
+
+  plot_df <- data %>%
+    dplyr::filter(
+      !is.na(.data[[group_nm]]),
+      !is.na(.data[[color_nm]]),
+      is.finite(est)
     )
 
-  ggplot(summ, aes(x = mean, y = fct_reorder(label, mean), xmin = lo, xmax = hi)) +
-    geom_vline(xintercept = cfg$ref, linetype = "dashed", colour = "grey40") +
-    geom_errorbar(orientation = "y", width = 0.25, linewidth = 0.5) +
-    geom_point(size = 3) +
-    { if (cfg$log) scale_x_log10() } +
-    labs(
-      x = paste0(
-        "Mean ", cfg$label, " (±1 SD across predictors",
-        if (cfg$log) ", geometric, log scale)" else ")"
-      ),
-      y = NULL,
-      title = paste0(cfg$short, " by ", rlang::as_label(rlang::enquo(group))),
-      subtitle = if (common_only) "Sensitivity: statistics shared across all families" else NULL
+  if ("statistic_group" %in% names(plot_df)) {
+    plot_df <- dplyr::filter(plot_df, statistic_group != "baseline")
+  }
+  if (common_only) {
+    plot_df <- dplyr::filter(plot_df, statistic_group %in% matched_stats)
+  }
+
+  # group means (geometric if log scale), row labels ordered by mean
+  summ <- plot_df %>%
+    dplyr::group_by(dplyr::across(dplyr::all_of(group_nm))) %>%
+    dplyr::summarise(
+      n    = dplyr::n(),
+      mean = if (isTRUE(cfg$log)) exp(mean(log(est))) else mean(est),
+      .groups = "drop"
+    ) %>%
+    dplyr::mutate(
+      label = paste0(.data[[group_nm]], " (n=", n, ")"),
+      label = forcats::fct_reorder(label, mean)
+    )
+
+  plot_df <- plot_df %>%
+    dplyr::left_join(
+      dplyr::select(summ, dplyr::all_of(group_nm), label),
+      by = group_nm
+    )
+
+  pos <- if (jitter) {
+    ggplot2::position_jitter(width = 0, height = 0.18, seed = 1)
+  } else {
+    "identity"
+  }
+
+  p <- ggplot2::ggplot(
+    plot_df,
+    ggplot2::aes(x = est, y = label, colour = .data[[color_nm]])
+  ) +
+    ggplot2::geom_vline(
+      xintercept = cfg$ref, linetype = "dashed", colour = "grey40"
     ) +
-    theme_minimal(base_size = 11) +
-    theme(
-      panel.grid.minor = element_blank(),
-      panel.grid.major.y = element_blank()
+    ggplot2::geom_point(size = 1.8, alpha = 0.85, position = pos) +
+    # group mean: black diamond, drawn on top
+    ggplot2::geom_point(
+      data = summ,
+      ggplot2::aes(x = mean, y = label),
+      shape = 23, size = 3.5, colour = "black", fill = "black",
+      inherit.aes = FALSE
+    )
+
+  if (isTRUE(cfg$log)) p <- p + ggplot2::scale_x_log10()
+
+  p +
+    theme_forest +
+    ggplot2::theme(
+      legend.position = "bottom",
+      legend.title    = ggplot2::element_text(size = 9),
+      legend.text     = ggplot2::element_text(size = 8)
+    ) +
+    ggplot2::guides(
+      colour = ggplot2::guide_legend(
+        title = color_title,
+        override.aes = list(size = 3, alpha = 1)
+      )
+    ) +
+    ggplot2::scale_y_discrete(expand = ggplot2::expansion(add = 0.6)) +
+    ggplot2::labs(
+      x = if (isTRUE(cfg$log)) paste0(cfg$label, " (log scale)") else cfg$label,
+      y = NULL,
+      title = paste0(title_prefix, cfg$short, " by ", group_lab),
+      subtitle = if (common_only) {
+        "Sensitivity: statistics shared across all families"
+      } else {
+        NULL
+      },
+      caption = "Each dot = one predictor; black diamond = group mean"
     )
 }
 
 ```
+
 
 ## Methods
 
 - **Interday ICC:** `ICCest` on `*_daily.csv` metrics, clustered by `SEQN`
 - **Missingness ICC:** same estimator on `_10h` / `_16h` / `_20h` columns (separate slide sets); `_valid` not plotted
 - **Bias ratio:** `(simulated − valid) / valid`; mean within person across days, then |mean| ± 95% CI across people; drop non-finite values; omit predictors with n < 30
-- **Aggregation:** mean ± 1 SD of predictor-level estimates within ACC family or statistic; matched statistics = `mean`, `peak30`, `p95`, `p99`, `max`
-- **Reference lines:** ICC = 0.75; bias ratio = 0
+- **Aggregation:** mean ± 1 SD of predictor-level estimates within ACC family or statistic; matched statistics = `mean`, `peak30`, `p95`, `p99`, `p100`
+- **Reference lines:** ICC = 0.8; bias ratio = 0
 - **Family labels:** aligned with ACM (`rfsteps`, `sslsteps`, `ac`, `mims`, `enmo`, `mad`, `svm`)
 
 ## Interday ICC by ACC Family

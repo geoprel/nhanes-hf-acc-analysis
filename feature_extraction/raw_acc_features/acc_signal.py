@@ -9,9 +9,7 @@ from acc_io import FS
 
 G_TO_MG = 1000.0
 WINDOW_SECS = (5, 60, 360)  # 5 s, 1 min, 6 min
-SED_MG = 45.8 # 16.7 for HF from Dibben GO 2020
-MVPA_MG = 100 # 43.6 for HF from Dibben GO 2020
-PERCENTILES = [70, 75, 80, 85, 90, 95, 99, 100]
+PERCENTILES = [95, 99, 100]
 
 
 def butter_sos(order: int = 4, cutoff_hz: float = 5.0, fs: float = FS):

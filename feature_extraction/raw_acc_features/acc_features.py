@@ -5,7 +5,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from acc_signal import MVPA_MG, PERCENTILES, SED_MG
+from acc_signal import PERCENTILES
 
 
 def peak_nth_highest(values: np.ndarray, n: int = 30) -> float:
@@ -84,12 +84,6 @@ def person_from_daily_and_windows(
         "peak_30_enmo": float(d["peak_30_enmo"].mean()) if len(d) else np.nan,
         "peak_30_svm": float(d["peak_30_svm"].mean()) if len(d) else np.nan,
         "peak_30_mad": float(d["peak_30_mad"].mean()) if len(d) else np.nan,
-        "mean_sed_min": float(d["sed_min"].mean()) if len(d) else np.nan,
-        "mean_lpa_min": float(d["lpa_min"].mean()) if len(d) else np.nan,
-        "mean_mvpa_min": float(d["mvpa_min"].mean()) if len(d) else np.nan,
-        "mean_wake_sed_min": float(d["wake_sed_min"].mean()) if len(d) else np.nan,
-        "mean_wake_lpa_min": float(d["wake_lpa_min"].mean()) if len(d) else np.nan,
-        "mean_wake_mvpa_min": float(d["wake_mvpa_min"].mean()) if len(d) else np.nan,
     }
 
     w = windows.loc[

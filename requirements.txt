@@ -1,0 +1,23 @@
+# Python 3.10+ (repo has been run with 3.14).
+# pip install -r requirements.txt
+
+# Data / I/O
+numpy>=1.26
+pandas>=2.1
+pyarrow>=14.0
+pyreadstat>=1.2
+scipy>=1.11
+requests>=2.31
+
+# Survival models (Cox, KM, PH tests, C-index)
+lifelines>=0.28
+
+# Plotting
+matplotlib>=3.8
+
+# Notebooks and survival/acm|cv/run_all_survival_notebooks.py
+ipython>=8.0
+ipykernel>=6.29
+nbformat>=5.9
+nbclient>=0.10
+jupyter_client>=8.6

@@ -25,7 +25,7 @@ library(Hmisc)
 library(cmprsk)
 library(purrr)
 library(tibble)
-
+library(here)
 options(na.action = na.omit)
 
 
@@ -35,8 +35,10 @@ options(na.action = na.omit)
 
 
 ```{r, include=FALSE}
-_rmd_dir <- dirname(knitr::current_input(dir = TRUE))
-source(file.path(_rmd_dir, "..", "..", "repo_paths.R"))
+# rmd_dir <- dirname(knitr::current_input(dir = TRUE))
+# source(file.path(rmd_dir, "..", "..", "repo_paths.R"))
+source(here::here("repo_paths.R"))
+
 knitr::opts_knit$set(root.dir = survival_cv_dir)
 dir.create(file.path(survival_cv_dir, "results"), showWarnings = FALSE, recursive = TRUE)
 
@@ -52,23 +54,10 @@ raw_acc <- read.csv(paste0(raw_feature_dir, "/person_acc_features.csv"))%>%
 names(raw_acc) <- gsub("_1min", "", names(raw_acc), fixed = TRUE)
 
 # PhysioNet-extracted ACC features
-mims <- read.csv(paste0(physionet_feature_dir, "/mims_features.csv"))%>%
-  select(-contains("p70"), -contains("p75"), -contains("p80"), -contains("p85"), -contains("p90"), -contains("sd_"), -n_days)%>% #keep one n_valid_wear_minutes
-  rename(mims_p99=p99, mims_p95=p95, mims_p100=max_mims, peak_30_mims = peak_30_min_mims)
-ac <- read.csv(paste0(physionet_feature_dir, "/ac_features.csv"))%>%
-  select(-contains("p70"), -contains("p75"), -contains("p80"), -contains("p85"), -contains("p90"), -contains("sd_"), -n_days, -n_valid_wear_minutes)%>%
-  rename(ac_p99=p99, ac_p95=p95, ac_p100=max_ac, peak_30_ac = peak_30_min_ac)
-rfsteps <- read.csv(paste0(physionet_feature_dir, "/rfstep_features.csv"))%>%
-  select(-contains("p70"), -contains("p75"), -contains("p80"), -contains("p85"), -contains("p90"), -contains("sd_"), -n_days, -n_valid_wear_minutes)%>%
-  rename(rfsteps_p99=p99, rfsteps_p95=p95, rfsteps_p100=max_steps, mean_daily_rfsteps = mean_daily_steps, peak_30_rfsteps = peak_30_min_steps)
-sslsteps <- read.csv(paste0(physionet_feature_dir, "/sslstep_features.csv"))%>%
-  select(-contains("p70"), -contains("p75"), -contains("p80"), -contains("p85"), -contains("p90"), -contains("sd_"), -n_days, -n_valid_wear_minutes)%>%
-  rename(sslsteps_p99=p99, sslsteps_p95=p95, sslsteps_p100=max_steps, mean_daily_sslsteps = mean_daily_steps, peak_30_sslsteps = peak_30_min_steps)
+physionet_features <- read.csv(paste0(physionet_feature_dir, "/acc_physionet_features.csv"))
 
-all_acc <- merge(raw_acc, mims, by="SEQN")
-all_acc <- merge(all_acc, ac, by="SEQN")
-all_acc <- merge(all_acc, rfsteps, by="SEQN")
-all_acc <- merge(all_acc, sslsteps, by="SEQN")
+
+all_acc <- merge(raw_acc, physionet_features, by="SEQN")
 
 
 # mortality
@@ -133,14 +122,6 @@ dems_acc <- dems_acc%>%
 event_col <- "event_cs"
 duration_col <- "followup_60"
 
-predictors <- c(
-  "mean_daily_enmo","mean_daily_svm","mean_daily_mad","peak_30_enmo","peak_30_svm",     
-"peak_30_mad","enmo_p95","enmo_p99","enmo_p100","svm_p95","svm_p99","svm_p100",
-"mad_p95","mad_p99","mad_p100","mean_daily_mims","peak_30_mims","mims_p95","mims_p99",
-"mims_p100","mean_daily_ac","peak_30_ac","ac_p95","ac_p99","ac_p100",
-"mean_daily_rfsteps","peak_30_rfsteps","rfsteps_p95","rfsteps_p99","rfsteps_p100","mean_daily_sslsteps","peak_30_sslsteps",
-"sslsteps_p95","sslsteps_p99","sslsteps_p100"       
-)
 STATISTIC_GROUP <- c(
   mean_daily_enmo = "mean",
   mean_daily_svm = "mean",
@@ -158,27 +139,28 @@ STATISTIC_GROUP <- c(
   mad_p99 = "p99",
   mad_p100 = "max",
   mean_daily_mims = "mean",
-  peak_30_mims = "peak30",
-  mims_p95 = "p95",
-  mims_p99 = "p99",
-  mims_p100 = "max",
+  peak_30_min_mims = "peak30",
+  p95_mims = "p95",
+  p99_mims = "p99",
+  p100_mims = "max",
   mean_daily_ac = "mean",
-  peak_30_ac = "peak30",
-  ac_p95 = "p95",
-  ac_p99 = "p99",
-  ac_p100 = "max",
+  peak_30_min_ac = "peak30",
+  p95_ac = "p95",
+  p99_ac = "p99",
+  p100_ac = "max",
   mean_daily_rfsteps = "mean",
-  peak_30_rfsteps = "peak30",
-  rfsteps_p95 = "p95",
-  rfsteps_p99 = "p99",
-  rfsteps_p100 = "max",
+  peak_30_min_rfsteps = "peak30",
+  p95_rfsteps = "p95",
+  p99_rfsteps = "p99",
+  p100_rfsteps = "max",
   mean_daily_sslsteps = "mean",
-  peak_30_sslsteps = "peak30",
-  sslsteps_p95 = "p95",
-  sslsteps_p99 = "p99",
-  sslsteps_p100 = "max"
+  peak_30_min_sslsteps = "peak30",
+  p95_sslsteps = "p95",
+  p99_sslsteps = "p99",
+  p100_sslsteps = "max"
 )
 
+predictors <- names(STATISTIC_GROUP)
 
 
 ```
@@ -188,6 +170,14 @@ STATISTIC_GROUP <- c(
 
 # Match the Python notebook's standardization
 CONT_CLIN <- "age_screening"
+
+clinical_raw <- c("age_screening", "gender_f",
+                  "diabetes_sr_lab_or_med", "antihyperlipidemic_yn")
+
+# one common complete-case sample across all predictors
+cox_cc <- dems_acc %>%
+  filter(if_all(all_of(c("followup_60", "event_cs", "status_cr",
+                         clinical_raw, predictors)), ~ !is.na(.x)))
 
 for (v in c(CONT_CLIN, predictors)) {
   z <- paste0("z_", v)

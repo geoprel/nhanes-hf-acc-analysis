@@ -24,13 +24,13 @@ Download HF participants (see `data/HF_SEQN.csv` after step 1). Point the pipeli
 
 Minute-level activity counts, MIMS, and step counts (RF and SSL) from Lily Koffman and John Muschelli: https://physionet.org/content/minute-level-step-count-nhanes/1.0.2/
 
-Download the CSV files into [`feature_extraction/physionet-data/`](feature_extraction/physionet-data/).
+Run [`notebooks/download_physionet.ipynb`](notebooks/download_physionet.ipynb) to download the files into [`feature_extraction/physionet-data/`](feature_extraction/physionet-data/).
 
-Run [`feature_extraction/timeseries_features/physionet-feature-extraction.ipynb`](feature_extraction/timeseries_features/physionet-feature-extraction.ipynb). This writes person-level CSVs under `feature_extraction/timeseries_features/` (including `ac_features.csv`, `mims_features.csv`, and related files used by survival notebooks) and also saves the list HF_SEQN_sufficient_wear.csv in the data folder, which is called by later notebooks.
+Then run [`feature_extraction/timeseries_features/physionet-feature-extraction.ipynb`](feature_extraction/timeseries_features/physionet-feature-extraction.ipynb). This writes a person-level CSV under `feature_extraction/timeseries_features/` called `acc_physionet_features.csv` and also saves the list HF_SEQN_sufficient_wear.csv in the data folder, which is called by later notebooks (HF participant ID list with sufficient ACC wear time).
 
 ### 2.2 Raw ACC features (ENMO, SVM, MAD)
 
-Run [`feature_extraction/raw_acc_features/raw_acc_feature_extract.ipynb`](feature_extraction/raw_acc_features/raw_acc_feature_extract.ipynb) after configuring `NHANES_RAW_ACC_DIR` or `external/nhanes_acc/`. Outputs go to `feature_extraction/raw_acc_features/output/`.
+Run [`feature_extraction/raw_acc_features/raw_acc_feature_extract.ipynb`](feature_extraction/raw_acc_features/raw_acc_feature_extract.ipynb) after configuring `NHANES_RAW_ACC_DIR` or `external/nhanes_acc/` (where you saved the raw triaxial ACC data in step 1.1). Outputs go to `feature_extraction/raw_acc_features/output/`.
 
 ### 2.3 Metadata
 
@@ -46,7 +46,11 @@ Run [`feature_extraction/metadata/metadata_dataset_prep.ipynb`](feature_extracti
 
 Notebooks under [`survival/acm/`](survival/acm/) (all-cause mortality) and [`survival/cv/`](survival/cv/) (cardiovascular mortality) read features and metadata via `repo_paths`. Summary tables are written to `survival/acm/results/` and `survival/cv/results/` (gitignored; created when you run the notebooks).
 
-Optional: `python survival/acm/run_all_survival_notebooks.py` or the CV equivalent to execute the full notebook set.
+Optional: `python survival/acm/run_all_survival_notebooks.py` and `python survival/cv/run_all_survival_notebooks.py` to execute the full notebook sets.
+
+### 3.1 Fine-Gray Subdistribution Hazard Models
+
+Python doesn't have the best packages for Fine-Gray analysis to assess competing risks. For this sensitivity analysis to assess the competing risk of non-CV mortality, we use R files in `/survival/cv/` called `fine-gray-models.Rmd` and `fine-gray-support.R`. Run the .Rmd file in RStudio.
 
 ## 4. Figures (R)
 

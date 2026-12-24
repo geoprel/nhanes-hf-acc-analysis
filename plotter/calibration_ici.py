@@ -144,9 +144,14 @@ def load_acc_features(acc_family: str) -> pd.DataFrame:
     else:
         raise ValueError(f"Unknown acc_family: {acc_family}")
     if key not in _acc_cache:
-        _acc_cache[key] = pd.read_csv(path)
+        acc = pd.read_csv(path)
+        # person_acc_features.csv: 4 rows/SEQN (stream × wear_mask); match survival notebooks
+        if key == "raw" and {"stream", "wear_mask"}.issubset(acc.columns):
+            acc = acc[
+                (acc["stream"] == "raw") & (acc["wear_mask"] == "primary")
+            ].copy()
+        _acc_cache[key] = acc
     return _acc_cache[key]
-
 
 def load_metadata() -> pd.DataFrame:
     if "dems" not in _meta_cache:

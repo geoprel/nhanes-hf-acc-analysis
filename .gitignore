@@ -19,3 +19,7 @@ data/
 calibration-plots/
 *.pptx
 survival/*/results/
+cvm-fullcovar-results-plotter_files/
+cvm-smallcovar-results-plotter_files/
+acm-fullcovar-results-plotter_files/
+acm-smallcovar-results-plotter_files/

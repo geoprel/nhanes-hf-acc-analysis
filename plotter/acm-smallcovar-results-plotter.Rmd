@@ -145,7 +145,7 @@ plot_by_group(nri_cont, cfg_nri_cont, statistic_group, outcome_label)
 ## ACM — NRI (Continuous) by Statistic (pooled)
 
 ```{r}
-plot_matched_ranking(nri_cont, cfg_nri_cont, acc_family, outcome_label)
+plot_matched_ranking(nri_cont, cfg_nri_cont, statistic_group, outcome_label)
 ```
 
 ## ACM — NRI (30% Event Rate) by ACC Family

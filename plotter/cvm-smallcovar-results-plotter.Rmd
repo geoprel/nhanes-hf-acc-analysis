@@ -15,7 +15,7 @@ knitr::opts_chunk$set(
 
 library(tidyverse)
 
-source(file.path(dirname(knitr::current_input(dir = TRUE)), "..", "repo_paths.R"))
+source(file.path("..", "repo_paths.R"))
 source("survival_results_plot_helpers.R")
 
 outcome_label <- "CVM"

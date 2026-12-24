@@ -8,9 +8,11 @@ pyarrow>=14.0
 pyreadstat>=1.2
 scipy>=1.11
 requests>=2.31
+openpyxl>=3.1.5
 
 # Survival models (Cox, KM, PH tests, C-index)
 lifelines>=0.28
+SurvivalEVAL>=0.10
 
 # Plotting
 matplotlib>=3.8

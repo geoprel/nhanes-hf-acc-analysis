@@ -104,10 +104,22 @@ plot_matched_ranking(delta_c, cfg_delta_c, statistic_group, outcome_label)
 plot_by_group(idi, cfg_idi, acc_family, outcome_label)
 ```
 
+## CVM — IDI by ACC Family (pooled)
+
+```{r}
+plot_matched_ranking(idi, cfg_idi, acc_family, outcome_label)
+```
+
 ## CVM — IDI by Statistic
 
 ```{r}
 plot_by_group(idi, cfg_idi, statistic_group, outcome_label)
+```
+
+## CVM — IDI by Statistic (pooled)
+
+```{r}
+plot_matched_ranking(idi, cfg_idi, statistic_group, outcome_label)
 ```
 
 ## CVM — NRI (Continuous) by ACC Family
@@ -116,10 +128,22 @@ plot_by_group(idi, cfg_idi, statistic_group, outcome_label)
 plot_by_group(nri_cont, cfg_nri_cont, acc_family, outcome_label)
 ```
 
+## CVM — NRI (Continuous) by ACC Family (pooled)
+
+```{r}
+plot_matched_ranking(nri_cont, cfg_nri_cont, acc_family, outcome_label)
+```
+
 ## CVM — NRI (Continuous) by Statistic
 
 ```{r}
 plot_by_group(nri_cont, cfg_nri_cont, statistic_group, outcome_label)
+```
+
+## CVM — NRI (Continuous) by Statistic (pooled)
+
+```{r}
+plot_matched_ranking(nri_cont, cfg_nri_cont, statistic_group, outcome_label)
 ```
 
 ## CVM — NRI (30% Event Rate) by ACC Family

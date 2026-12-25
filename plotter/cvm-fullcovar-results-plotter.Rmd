@@ -38,7 +38,7 @@ calibration <- res$calibration
 plot_by_group(hr, cfg_hr, acc_family, outcome_label, mde_hr = mde_hr)
 ```
 
-## CVM — HR Matched Ranking by ACC Family
+## CVM — HR Ranking by ACC Family
 
 ```{r}
 plot_matched_ranking(hr, cfg_hr, acc_family, outcome_label, mde_hr = mde_hr)
@@ -50,7 +50,7 @@ plot_matched_ranking(hr, cfg_hr, acc_family, outcome_label, mde_hr = mde_hr)
 plot_by_group(hr, cfg_hr, statistic_group, outcome_label, mde_hr = mde_hr)
 ```
 
-## CVM — HR Matched Ranking by Statistic
+## CVM — HR Ranking by Statistic
 
 ```{r}
 plot_matched_ranking(hr, cfg_hr, statistic_group, outcome_label, mde_hr = mde_hr)
@@ -80,7 +80,7 @@ plot_by_group(
 plot_by_group(delta_c, cfg_delta_c, acc_family, outcome_label)
 ```
 
-## CVM — Corrected ΔC Matched Ranking by ACC Family
+## CVM — Corrected ΔC Ranking by ACC Family
 
 ```{r}
 plot_matched_ranking(delta_c, cfg_delta_c, acc_family, outcome_label)
@@ -92,7 +92,7 @@ plot_matched_ranking(delta_c, cfg_delta_c, acc_family, outcome_label)
 plot_by_group(delta_c, cfg_delta_c, statistic_group, outcome_label)
 ```
 
-## CVM — Corrected ΔC Matched Ranking by Statistic
+## CVM — Corrected ΔC Ranking by Statistic
 
 ```{r}
 plot_matched_ranking(delta_c, cfg_delta_c, statistic_group, outcome_label)

@@ -22,6 +22,7 @@ library(tibble)
 library(ICC)
 
 source(file.path("..", "repo_paths.R"))
+source("survival_results_plot_helpers.R")
 data_dir <- reliability_data_dir
 
 missing_df <- read.csv(file.path(data_dir, "missingness_acc_data.csv")) %>%
@@ -257,11 +258,20 @@ forest_layers <- function(cfg) {
 }
 
 plot_by_group <- function(data, cfg, group) {
+  group_nm <- rlang::as_name(rlang::enquo(group))
   data %>%
     mutate(predictor = fct_reorder(predictor, est)) %>%
     ggplot(aes(x = est, y = predictor, xmin = lo, xmax = hi, colour = {{ group }})) +
     forest_layers(cfg) +
-    facet_grid(rows = vars({{ group }}), scales = "free_y", space = "free_y", switch = "y") +
+    facet_grid(
+      rows = vars({{ group }}),
+      scales = "free_y", space = "free_y", switch = "y",
+      labeller = facet_labeller_for(group_nm)
+    ) +
+    scale_colour_discrete(
+      labels = scale_labels_for_var(group_nm),
+      guide = "none"
+    ) +
     theme_forest +
     theme(
       axis.text.y        = element_text(size = 5),
@@ -271,7 +281,7 @@ plot_by_group <- function(data, cfg, group) {
       legend.position    = "none"
     ) +
     scale_y_discrete(expand = expansion(add = 0.6)) +
-    labs(title = paste0(cfg$short, " by ", rlang::as_label(rlang::enquo(group))))
+    labs(title = paste0(cfg$short, " by ", group_var_label(group_nm)))
 }
 
 summarise_forest <- function(
@@ -286,7 +296,12 @@ summarise_forest <- function(
 ) {
   group_quo <- rlang::enquo(group)
   group_nm  <- rlang::as_name(group_quo)
-  group_lab <- rlang::as_label(group_quo)
+  group_title <- group_var_label(group_nm)
+  group_fmt <- if (identical(group_nm, "acc_family")) {
+    format_acc_family_display
+  } else {
+    format_statistic_display
+  }
 
   # colour by the opposite grouping variable
   color_nm <- if (!is.null(color_by)) {
@@ -296,8 +311,7 @@ summarise_forest <- function(
   } else {
     "acc_family"
   }
-  color_title <- c(acc_family = "Family", statistic_group = "Statistic")[[color_nm]]
-  if (is.na(color_title)) color_title <- color_nm
+  color_title <- group_var_label(color_nm)
 
   title_prefix <- if (nzchar(outcome_label)) paste0(outcome_label, ": ") else ""
 
@@ -324,7 +338,7 @@ summarise_forest <- function(
       .groups = "drop"
     ) %>%
     dplyr::mutate(
-      label = paste0(.data[[group_nm]], " (n=", n, ")"),
+      label = paste0(group_fmt(.data[[group_nm]]), " (n=", n, ")"),
       label = forcats::fct_reorder(label, mean)
     )
 
@@ -365,6 +379,7 @@ summarise_forest <- function(
       legend.title    = ggplot2::element_text(size = 9),
       legend.text     = ggplot2::element_text(size = 8)
     ) +
+    ggplot2::scale_colour_discrete(labels = scale_labels_for_var(color_nm)) +
     ggplot2::guides(
       colour = ggplot2::guide_legend(
         title = color_title,
@@ -375,7 +390,7 @@ summarise_forest <- function(
     ggplot2::labs(
       x = if (isTRUE(cfg$log)) paste0(cfg$label, " (log scale)") else cfg$label,
       y = NULL,
-      title = paste0(title_prefix, cfg$short, " by ", group_lab),
+      title = paste0(title_prefix, cfg$short, " by ", group_title),
       subtitle = if (common_only) {
         "Sensitivity: statistics shared across all families"
       } else {

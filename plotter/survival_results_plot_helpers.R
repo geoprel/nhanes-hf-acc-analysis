@@ -45,6 +45,85 @@ cfg_chi2 <- list(
   label = "Calibration χ²", short = "Calibration χ²"
 )
 
+GROUP_VAR_LABELS <- c(
+  acc_family = "ACC family",
+  statistic_group = "statistic group"
+)
+
+ACC_FAMILY_DISPLAY <- c(
+  enmo = "ENMO",
+  svm = "SVM",
+  ac = "AC",
+  mims = "MIMS",
+  mad = "MAD",
+  rfsteps = "RF-steps",
+  sslsteps = "SSL-steps",
+  baseline = "Baseline"
+)
+
+STATISTIC_DISPLAY <- c(
+  mean = "Mean",
+  peak30 = "Peak 30",
+  p95 = "P95",
+  p99 = "P99",
+  max = "Max",
+  p100 = "Max"
+)
+
+group_var_label <- function(group_nm) {
+  out <- unname(GROUP_VAR_LABELS[group_nm])
+  if (is.na(out)) group_nm else out
+}
+
+format_acc_family_display <- function(x) {
+  x <- as.character(x)
+  out <- unname(ACC_FAMILY_DISPLAY[x])
+  out[is.na(out)] <- toupper(x[is.na(out)])
+  out
+}
+
+format_statistic_display <- function(x) {
+  x <- as.character(x)
+  out <- unname(STATISTIC_DISPLAY[x])
+  miss <- is.na(out)
+  if (any(miss)) {
+    out[miss] <- x[miss]
+  }
+  out
+}
+
+format_group_level_display <- function(x, group_nm) {
+  if (identical(group_nm, "acc_family")) {
+    format_acc_family_display(x)
+  } else if (identical(group_nm, "statistic_group")) {
+    format_statistic_display(x)
+  } else {
+    as.character(x)
+  }
+}
+
+facet_labeller_for <- function(group_nm) {
+  fmt <- if (identical(group_nm, "acc_family")) {
+    format_acc_family_display
+  } else if (identical(group_nm, "statistic_group")) {
+    format_statistic_display
+  } else {
+    function(vals) as.character(vals)
+  }
+  labeller_args <- stats::setNames(list(fmt), group_nm)
+  rlang::exec(ggplot2::labeller, !!!labeller_args)
+}
+
+scale_labels_for_var <- function(var_nm) {
+  if (identical(var_nm, "acc_family")) {
+    format_acc_family_display
+  } else if (identical(var_nm, "statistic_group")) {
+    format_statistic_display
+  } else {
+    function(x) as.character(x)
+  }
+}
+
 standardize_predictors <- function(data, dedupe_baseline = FALSE) {
   data <- data %>%
     dplyr::filter(statistic_group != "steps_500") %>%
@@ -335,8 +414,8 @@ plot_by_group <- function(
     matched_stats = COMMON_STATS
 ) {
   group_quo <- rlang::enquo(group)
-  group_lab <- rlang::as_label(group_quo)
   group_nm <- rlang::as_name(group_quo)
+  group_title <- group_var_label(group_nm)
   title_prefix <- if (nzchar(outcome_label)) paste0(outcome_label, ": ") else ""
   with_ci <- all(c("lo", "hi") %in% names(data)) &&
     !all(is.na(data$lo)) && !all(is.na(data$hi))
@@ -402,11 +481,21 @@ plot_by_group <- function(
     forest_layers(cfg, with_ci = with_ci, mde_hr = mde_hr, jitter = jitter) +
     ggplot2::facet_grid(
       rows = ggplot2::vars({{ group }}),
-      scales = "free_y", space = "free_y", switch = "y"
+      scales = "free_y", space = "free_y", switch = "y",
+      labeller = facet_labeller_for(group_nm)
     )
 
   if (!is.null(colour_values)) {
-    p <- p + ggplot2::scale_colour_manual(values = colour_values, guide = "none")
+    p <- p + ggplot2::scale_colour_manual(
+      values = colour_values,
+      labels = scale_labels_for_var(group_nm),
+      guide = "none"
+    )
+  } else {
+    p <- p + ggplot2::scale_colour_discrete(
+      labels = scale_labels_for_var(group_nm),
+      guide = "none"
+    )
   }
 
   if (show_means) {
@@ -442,9 +531,8 @@ plot_by_group <- function(
     }
 
     label_all <- "All predictors"
-    label_matched <- paste0(
-      "Matched statistics (", paste(matched_stats, collapse = ", "), ")"
-    )
+    stats_display <- paste(format_statistic_display(matched_stats), collapse = ", ")
+    label_matched <- paste0("Common statistics (", stats_display, ")")
 
     means <- mean_est(plot_df) %>%
       dplyr::mutate(mean_type = label_all) %>%
@@ -532,10 +620,10 @@ plot_by_group <- function(
       legend.text       = ggplot2::element_text(size = 8)
     ) +
     ggplot2::scale_y_discrete(expand = ggplot2::expansion(add = 0.6)) +
-    ggplot2::labs(title = paste0(title_prefix, cfg$short, " by ", group_lab))
+    ggplot2::labs(title = paste0(title_prefix, cfg$short, " by ", group_title))
 }
 
-#' Matched-set ranking: points for each matched estimate + mean marker.
+#' Ranking plot: one point per common statistic or family + mean marker.
 #' Whiskers are intentionally omitted (dispersion is not a CI).
 plot_matched_ranking <- function(
     data,
@@ -546,9 +634,14 @@ plot_matched_ranking <- function(
     matched_stats = COMMON_STATS
 ) {
   group_quo <- rlang::enquo(group)
-  group_lab <- rlang::as_label(group_quo)
   group_nm <- rlang::as_name(group_quo)
+  group_title <- group_var_label(group_nm)
   title_prefix <- if (nzchar(outcome_label)) paste0(outcome_label, ": ") else ""
+  group_fmt <- if (identical(group_nm, "acc_family")) {
+    format_acc_family_display
+  } else {
+    format_statistic_display
+  }
 
   # Colour by the within-row dimension so points are distinguishable.
   colour_nm <- if (identical(group_nm, "acc_family")) {
@@ -558,15 +651,12 @@ plot_matched_ranking <- function(
   } else {
     "statistic_group"
   }
-  colour_lab <- if (identical(colour_nm, "statistic_group")) {
-    "Statistic"
-  } else {
-    "ACC family"
-  }
+  colour_lab <- group_var_label(colour_nm)
+  stats_display <- paste(format_statistic_display(matched_stats), collapse = ", ")
   subtitle_bits <- if (identical(group_nm, "acc_family")) {
     paste0(
-      "Points: ", paste(matched_stats, collapse = ", "),
-      "; diamond: mean across matched statistics"
+      "Points: ", stats_display,
+      "; diamond: mean across statistics"
     )
   } else {
     "Points: one per ACC family; diamond: mean across families"
@@ -587,7 +677,7 @@ plot_matched_ranking <- function(
       .groups = "drop"
     ) %>%
     dplyr::mutate(
-      label = paste0(.data[[group_nm]], " (n=", n, ")")
+      label = paste0(group_fmt(.data[[group_nm]]), " (n=", n, ")")
     )
 
   plot_df <- matched %>%
@@ -625,9 +715,10 @@ plot_matched_ranking <- function(
     {
       if (isTRUE(cfg$log)) ggplot2::scale_x_log10() else NULL
     } +
+    ggplot2::scale_colour_discrete(labels = scale_labels_for_var(colour_nm)) +
     ggplot2::labs(
       x = paste0(
-        "Matched-set ", cfg$label,
+        cfg$label,
         if (isTRUE(cfg$log)) {
           " (geometric mean marker, log scale)"
         } else {
@@ -636,9 +727,7 @@ plot_matched_ranking <- function(
       ),
       y = NULL,
       colour = colour_lab,
-      title = paste0(
-        title_prefix, cfg$short, " matched ranking by ", group_lab
-      ),
+      title = paste0(title_prefix, cfg$short, " by ", group_title),
       subtitle = subtitle_bits
     ) +
     ggplot2::theme_minimal(base_size = 11) +
@@ -823,6 +912,7 @@ plot_fg_vs_cs_scatter <- function(compare, outcome_label = "") {
     ggplot2::geom_point(size = 2, alpha = 0.85) +
     ggplot2::scale_x_log10() +
     ggplot2::scale_y_log10() +
+    ggplot2::scale_colour_discrete(labels = format_acc_family_display) +
     ggplot2::coord_equal(xlim = lims, ylim = lims) +
     ggplot2::labs(
       x = "Cause-specific HR per SD (log scale)",
@@ -842,7 +932,9 @@ plot_fg_vs_cs_scatter <- function(compare, outcome_label = "") {
 #' SHR/HR ratio by group.
 plot_fg_attenuation <- function(compare, group, outcome_label = "") {
 
-  group_lab <- rlang::as_label(rlang::enquo(group))
+  group_quo <- rlang::enquo(group)
+  group_nm <- rlang::as_name(group_quo)
+  group_title <- group_var_label(group_nm)
   title_prefix <- if (nzchar(outcome_label)) paste0(outcome_label, ": ") else ""
 
   ggplot2::ggplot(
@@ -866,10 +958,15 @@ plot_fg_attenuation <- function(compare, group, outcome_label = "") {
       fun = median, geom = "point",
       shape = 18, size = 3.5, colour = "grey15"
     ) +
+    ggplot2::scale_y_discrete(labels = scale_labels_for_var(group_nm)) +
+    ggplot2::scale_colour_discrete(
+      labels = scale_labels_for_var(group_nm),
+      guide = "none"
+    ) +
     ggplot2::labs(
       x = "Fine-Gray SHR / cause-specific HR",
       y = NULL,
-      title = paste0(title_prefix, "Fine-Gray attenuation by ", group_lab),
+      title = paste0(title_prefix, "Fine-Gray attenuation by ", group_title),
       subtitle = "Diamond: median ratio; >1 means SHR closer to 1 than CS HR when both are protective"
     ) +
     ggplot2::theme_minimal(base_size = 11) +

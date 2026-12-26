@@ -1,0 +1,163 @@
+---
+title: "Reliability supplemental tables"
+author: "George"
+date: "`r Sys.Date()`"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+Reads the same missingness ICC and mean |bias ratio| pipeline as
+`plotter/reliability-results-plotter.Rmd` (via `reliability_results_helpers.R`)
+and writes `reliability_supplemental_tables.xlsx` with two sheets.
+
+Rows are accelerometer family × feature (`mean`, `peak30`, `p95`, `p99`, `max`).
+Table 1 is sorted by descending 16h missingness ICC; table 2 by ascending 16h
+mean |bias ratio|. Cells are point estimate and 95% CI (3 decimals).
+
+```{r paths}
+here <- normalizePath(getwd(), winslash = "/", mustWork = TRUE)
+if (dir.exists(file.path(here, "plotter"))) {
+  repo <- here
+  out_xlsx <- file.path(repo, "notebooks", "reliability_supplemental_tables.xlsx")
+} else if (dir.exists(file.path(dirname(here), "plotter"))) {
+  repo <- dirname(here)
+  out_xlsx <- file.path(here, "reliability_supplemental_tables.xlsx")
+} else {
+  stop("Could not locate repository root from getwd() = ", here)
+}
+
+helper <- file.path(repo, "plotter", "reliability_results_helpers.R")
+surv_helpers <- file.path(repo, "plotter", "survival_results_plot_helpers.R")
+```
+
+```{r libraries}
+library(tidyverse)
+library(stringr)
+library(purrr)
+library(tibble)
+library(ICC)
+library(openxlsx)
+```
+
+```{r compute}
+source(surv_helpers)
+source(helper)
+```
+
+```{r format}
+EM <- "\u2014"
+ENDASH <- "\u2013"
+wear_levels <- c("10h", "16h", "20h")
+families <- names(ACC_FAMILY_DISPLAY)[names(ACC_FAMILY_DISPLAY) != "baseline"]
+
+fmt_ci <- function(est, lo, hi, ndigits = 3) {
+  out <- character(length(est))
+  ok <- is.finite(est) & is.finite(lo) & is.finite(hi)
+  out[!ok] <- EM
+  out[ok] <- sprintf(
+    paste0("%.", ndigits, "f (%.", ndigits, "f", ENDASH, "%.", ndigits, "f)"),
+    est[ok], lo[ok], hi[ok]
+  )
+  out
+}
+
+metric_grid <- tidyr::expand_grid(
+  acc_family = families,
+  statistic_group = COMMON_STATS,
+  wear = wear_levels
+)
+
+to_wide_table <- function(long_df, value_prefix, sort_16h, decreasing) {
+  long_df <- long_df %>%
+    dplyr::filter(.data$statistic_group %in% COMMON_STATS) %>%
+    dplyr::group_by(.data$acc_family, .data$statistic_group, .data$wear) %>%
+    dplyr::summarise(
+      n_stems = dplyr::n_distinct(.data$stem),
+      est = dplyr::first(.data$est),
+      lo = dplyr::first(.data$lo),
+      hi = dplyr::first(.data$hi),
+      .groups = "drop"
+    )
+
+  extra <- long_df %>% dplyr::filter(.data$n_stems > 1)
+  if (nrow(extra) > 0) {
+    warning(
+      "Multiple stems for family × statistic × wear; using first stem. Examples: ",
+      paste(head(paste(extra$acc_family, extra$statistic_group, extra$wear), 5), collapse = "; ")
+    )
+  }
+
+  joined <- metric_grid %>%
+    dplyr::left_join(
+      long_df %>% dplyr::select(-"n_stems"),
+      by = c("acc_family", "statistic_group", "wear")
+    ) %>%
+    dplyr::mutate(cell = fmt_ci(.data$est, .data$lo, .data$hi))
+
+  wide <- joined %>%
+    dplyr::select("acc_family", "statistic_group", "wear", "cell", "est") %>%
+    tidyr::pivot_wider(
+      names_from = "wear",
+      values_from = c("cell", "est")
+    )
+
+  sort_col <- paste0("est_", sort_16h)
+  ord <- order(wide[[sort_col]], decreasing = decreasing, na.last = TRUE)
+  wide <- wide[ord, ]
+
+  tibble::tibble(
+    `ACC family` = format_acc_family_display(wide$acc_family),
+    Feature = format_statistic_display(wide$statistic_group),
+    !!paste0("10h ", value_prefix, " (95% CI)") := wide$cell_10h,
+    !!paste0("16h ", value_prefix, " (95% CI)") := wide$cell_16h,
+    !!paste0("20h ", value_prefix, " (95% CI)") := wide$cell_20h
+  )
+}
+
+table1 <- to_wide_table(
+  missingness_icc,
+  value_prefix = "missingness ICC",
+  sort_16h = "16h",
+  decreasing = TRUE
+)
+
+table2 <- to_wide_table(
+  bias_summary,
+  value_prefix = "mean |bias ratio|",
+  sort_16h = "16h",
+  decreasing = FALSE
+)
+```
+
+```{r write}
+wb <- openxlsx::createWorkbook()
+openxlsx::addWorksheet(wb, "Missingness ICC")
+openxlsx::addWorksheet(wb, "Mean abs bias ratio")
+openxlsx::writeData(wb, "Missingness ICC", table1)
+openxlsx::writeData(wb, "Mean abs bias ratio", table2)
+
+header_style <- openxlsx::createStyle(textDecoration = "bold", wrapText = TRUE)
+openxlsx::addStyle(
+  wb, "Missingness ICC", header_style, rows = 1, cols = seq_len(ncol(table1)),
+  gridExpand = TRUE
+)
+openxlsx::addStyle(
+  wb, "Mean abs bias ratio", header_style, rows = 1, cols = seq_len(ncol(table2)),
+  gridExpand = TRUE
+)
+openxlsx::setColWidths(wb, "Missingness ICC", cols = 1:2, widths = 14)
+openxlsx::setColWidths(wb, "Missingness ICC", cols = 3:5, widths = 32)
+openxlsx::setColWidths(wb, "Mean abs bias ratio", cols = 1:2, widths = 14)
+openxlsx::setColWidths(wb, "Mean abs bias ratio", cols = 3:5, widths = 32)
+
+openxlsx::saveWorkbook(wb, out_xlsx, overwrite = TRUE)
+message("Wrote ", out_xlsx)
+```
+
+```{r preview}
+table1
+table2
+```

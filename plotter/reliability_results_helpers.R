@@ -1,4 +1,4 @@
-# Shared missingness ICC and |bias ratio| pipeline for reliability plotter + tables.
+# Shared missingness ICC and signed bias ratio pipeline for reliability plotter + tables.
 # Expects tidyverse, stringr, purrr, tibble, and ICC to be loaded.
 
 .reliability_helpers_this_file <- function() {
@@ -135,14 +135,14 @@ bias_long <- missing_df %>%
 
 bias_person <- bias_long %>%
   group_by(SEQN, predictor, stem, acc_family, statistic_group, wear) %>%
-  summarise(bias_abs = mean(abs(bias)), .groups = "drop")
+  summarise(mean_bias = mean(bias), .groups = "drop")
 
 bias_summary <- bias_person %>%
   group_by(predictor, stem, acc_family, statistic_group, wear) %>%
   summarise(
     n = n(),
-    est = mean(bias_abs),
-    se = sd(bias_abs) / sqrt(n),
+    est = mean(mean_bias),
+    se = sd(mean_bias) / sqrt(n),
     lo = est - qt(0.975, df = pmax(n - 1, 1)) * se,
     hi = est + qt(0.975, df = pmax(n - 1, 1)) * se,
     .groups = "drop"

@@ -108,8 +108,8 @@ cfg_icc_miss <- function(wear) {
 }
 cfg_bias <- function(wear) {
   list(
-    ref = 0, log = FALSE, label = "Mean |bias ratio|",
-    short = paste0("Mean |bias ratio| (", wear, ")")
+    ref = 0, log = FALSE, label = "Mean bias ratio",
+    short = paste0("Mean bias ratio (", wear, ")")
   )
 }
 
@@ -283,7 +283,7 @@ summarise_forest <- function(
 
 - **Interday ICC:** `ICCest` on `*_daily.csv` metrics, clustered by `SEQN`
 - **Missingness ICC:** same estimator on `_10h` / `_16h` / `_20h` columns (separate slide sets); `_valid` not plotted
-- **Bias ratio:** `(simulated − valid) / valid`; mean within person across days, then |mean| ± 95% CI across people; drop non-finite values; omit predictors with n < 30
+- **Bias ratio:** `(simulated − valid) / valid`; mean within person across days, then signed mean ± 95% CI across people; drop non-finite values; omit predictors with n < 30
 - **Aggregation:** mean ± 1 SD of predictor-level estimates within ACC family or statistic; matched statistics = `mean`, `peak30`, `p95`, `p99`, `p100`
 - **Reference lines:** ICC = 0.8; bias ratio = 0
 - **Family labels:** aligned with ACM (`rfsteps`, `sslsteps`, `ac`, `mims`, `enmo`, `mad`, `svm`)

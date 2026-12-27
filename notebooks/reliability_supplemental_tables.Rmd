@@ -9,13 +9,14 @@ output: html_document
 knitr::opts_chunk$set(echo = TRUE)
 ```
 
-Reads the same missingness ICC and mean |bias ratio| pipeline as
+Reads the same missingness ICC and mean bias ratio pipeline as
 `plotter/reliability-results-plotter.Rmd` (via `reliability_results_helpers.R`)
 and writes `reliability_supplemental_tables.xlsx` with two sheets.
 
 Rows are accelerometer family × feature (`mean`, `peak30`, `p95`, `p99`, `max`).
-Table 1 is sorted by descending 16h missingness ICC; table 2 by ascending 16h
-mean |bias ratio|. Cells are point estimate and 95% CI (3 decimals).
+Table 1 is sorted by descending 16h missingness ICC; table 2 by descending
+absolute 16h mean bias ratio. Cells are signed point estimate and 95% CI
+(3 decimals).
 
 ```{r paths}
 here <- normalizePath(getwd(), winslash = "/", mustWork = TRUE)
@@ -70,7 +71,8 @@ metric_grid <- tidyr::expand_grid(
   wear = wear_levels
 )
 
-to_wide_table <- function(long_df, value_prefix, sort_16h, decreasing) {
+to_wide_table <- function(long_df, value_prefix, sort_16h, decreasing,
+                         sort_abs = FALSE) {
   long_df <- long_df %>%
     dplyr::filter(.data$statistic_group %in% COMMON_STATS) %>%
     dplyr::group_by(.data$acc_family, .data$statistic_group, .data$wear) %>%
@@ -105,7 +107,11 @@ to_wide_table <- function(long_df, value_prefix, sort_16h, decreasing) {
     )
 
   sort_col <- paste0("est_", sort_16h)
-  ord <- order(wide[[sort_col]], decreasing = decreasing, na.last = TRUE)
+  sort_key <- wide[[sort_col]]
+  if (isTRUE(sort_abs)) {
+    sort_key <- abs(sort_key)
+  }
+  ord <- order(sort_key, decreasing = decreasing, na.last = TRUE)
   wide <- wide[ord, ]
 
   tibble::tibble(
@@ -126,18 +132,19 @@ table1 <- to_wide_table(
 
 table2 <- to_wide_table(
   bias_summary,
-  value_prefix = "mean |bias ratio|",
+  value_prefix = "mean bias ratio",
   sort_16h = "16h",
-  decreasing = FALSE
+  decreasing = TRUE,
+  sort_abs = TRUE
 )
 ```
 
 ```{r write}
 wb <- openxlsx::createWorkbook()
 openxlsx::addWorksheet(wb, "Missingness ICC")
-openxlsx::addWorksheet(wb, "Mean abs bias ratio")
+openxlsx::addWorksheet(wb, "Mean bias ratio")
 openxlsx::writeData(wb, "Missingness ICC", table1)
-openxlsx::writeData(wb, "Mean abs bias ratio", table2)
+openxlsx::writeData(wb, "Mean bias ratio", table2)
 
 header_style <- openxlsx::createStyle(textDecoration = "bold", wrapText = TRUE)
 openxlsx::addStyle(
@@ -145,13 +152,13 @@ openxlsx::addStyle(
   gridExpand = TRUE
 )
 openxlsx::addStyle(
-  wb, "Mean abs bias ratio", header_style, rows = 1, cols = seq_len(ncol(table2)),
+  wb, "Mean bias ratio", header_style, rows = 1, cols = seq_len(ncol(table2)),
   gridExpand = TRUE
 )
 openxlsx::setColWidths(wb, "Missingness ICC", cols = 1:2, widths = 14)
 openxlsx::setColWidths(wb, "Missingness ICC", cols = 3:5, widths = 32)
-openxlsx::setColWidths(wb, "Mean abs bias ratio", cols = 1:2, widths = 14)
-openxlsx::setColWidths(wb, "Mean abs bias ratio", cols = 3:5, widths = 32)
+openxlsx::setColWidths(wb, "Mean bias ratio", cols = 1:2, widths = 14)
+openxlsx::setColWidths(wb, "Mean bias ratio", cols = 3:5, widths = 32)
 
 openxlsx::saveWorkbook(wb, out_xlsx, overwrite = TRUE)
 message("Wrote ", out_xlsx)

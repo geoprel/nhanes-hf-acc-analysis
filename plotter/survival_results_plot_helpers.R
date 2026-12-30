@@ -63,7 +63,7 @@ ACC_FAMILY_DISPLAY <- c(
 
 STATISTIC_DISPLAY <- c(
   mean = "Mean",
-  peak30 = "Peak 30",
+  peak30 = "P30CAD",
   p95 = "P95",
   p99 = "P99",
   max = "Max",
@@ -90,6 +90,25 @@ format_statistic_display <- function(x) {
     out[miss] <- x[miss]
   }
   out
+}
+
+#' Forest y-axis text: statistic names within family facets, family names within statistic facets.
+plot_row_label <- function(df, group_nm) {
+  if (!all(c("statistic_group", "acc_family", "predictor") %in% names(df))) {
+    return(as.character(df$predictor))
+  }
+  is_bl <- df$predictor == "baseline" | df$statistic_group == "baseline"
+  if (identical(group_nm, "acc_family")) {
+    out <- format_statistic_display(df$statistic_group)
+    out[is_bl] <- "Baseline"
+    return(out)
+  }
+  if (identical(group_nm, "statistic_group")) {
+    out <- format_acc_family_display(df$acc_family)
+    out[is_bl] <- "Baseline"
+    return(out)
+  }
+  as.character(df$predictor)
 }
 
 format_group_level_display <- function(x, group_nm) {
@@ -470,12 +489,15 @@ plot_by_group <- function(
   }
 
   plot_df <- plot_df %>%
-    dplyr::mutate(predictor = forcats::fct_reorder(predictor, est))
+    dplyr::mutate(
+      row_label = plot_row_label(., group_nm),
+      row_label = forcats::fct_reorder(row_label, est)
+    )
 
   p <- ggplot2::ggplot(
     plot_df,
     ggplot2::aes(
-      x = est, y = predictor, xmin = lo, xmax = hi, colour = {{ group }}
+      x = est, y = row_label, xmin = lo, xmax = hi, colour = {{ group }}
     )
   ) +
     forest_layers(cfg, with_ci = with_ci, mde_hr = mde_hr, jitter = jitter) +
@@ -503,19 +525,19 @@ plot_by_group <- function(
     anchor <- plot_df %>%
       dplyr::group_by({{ group }}) %>%
       dplyr::summarise(
-        pred_levs = list(levels(droplevels(predictor))),
+        pred_levs = list(levels(droplevels(row_label))),
         .groups = "drop"
       ) %>%
       dplyr::mutate(
         n = lengths(pred_levs),
         idx = ceiling(n / 2),
         nudge_y = (n + 1) / 2 - idx,
-        predictor = factor(
+        row_label = factor(
           mapply(function(levs, i) levs[[i]], pred_levs, idx),
-          levels = levels(plot_df$predictor)
+          levels = levels(plot_df$row_label)
         )
       ) %>%
-      dplyr::select(dplyr::all_of(group_nm), predictor, nudge_y)
+      dplyr::select(dplyr::all_of(group_nm), row_label, nudge_y)
 
     mean_est <- function(df) {
       df %>%
@@ -563,7 +585,7 @@ plot_by_group <- function(
         p +
           ggplot2::geom_point(
             data = df,
-            ggplot2::aes(x = est, y = predictor, fill = mean_type),
+            ggplot2::aes(x = est, y = row_label, fill = mean_type),
             shape = 23,
             size = 2.8,
             colour = "grey20",
@@ -574,7 +596,7 @@ plot_by_group <- function(
         p +
           ggplot2::geom_point(
             data = df,
-            ggplot2::aes(x = est, y = predictor),
+            ggplot2::aes(x = est, y = row_label),
             shape = 23,
             size = 2.8,
             colour = "black",

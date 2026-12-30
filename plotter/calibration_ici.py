@@ -82,6 +82,52 @@ _meta_cache: dict[str, pd.DataFrame] = {}
 # (outcome, acc_family, covar_set, predictor) -> quintile group frame
 QUINTILE_CACHE: dict[tuple[str, str, str, str], pd.DataFrame] = {}
 
+ACC_FAMILY_DISPLAY: dict[str, str] = {
+    "enmo": "ENMO",
+    "svm": "SVM",
+    "ac": "AC",
+    "mims": "MIMS",
+    "mad": "MAD",
+    "rfsteps": "RF-steps",
+    "sslsteps": "SSL-steps",
+    "baseline": "Baseline",
+}
+
+STATISTIC_DISPLAY: dict[str, str] = {
+    "mean": "Mean",
+    "peak30": "P30CAD",
+    "p95": "P95",
+    "p99": "P99",
+    "max": "Max",
+    "p100": "Max",
+}
+
+
+def format_acc_family_display(key: str) -> str:
+    k = str(key).lower()
+    if k in ACC_FAMILY_DISPLAY:
+        return ACC_FAMILY_DISPLAY[k]
+    return k.upper()
+
+
+def format_statistic_display(key: str) -> str:
+    k = str(key).lower()
+    return STATISTIC_DISPLAY.get(k, str(key))
+
+
+def format_calibration_legend_label(
+    acc_family: str,
+    predictor: str,
+    statistic_group: str | None,
+    delta_c: float,
+) -> str:
+    if predictor == "baseline" or (statistic_group or "").lower() == "baseline":
+        return "Baseline"
+    fam = format_acc_family_display(acc_family)
+    stat = statistic_group or infer_statistic_group(predictor)
+    stat_disp = format_statistic_display(stat)
+    return f"{fam} {stat_disp}  ΔC={float(delta_c):.3f}"
+
 
 def infer_statistic_group(predictor: str) -> str:
     if predictor == "baseline":

@@ -136,8 +136,11 @@ forest_layers <- function(cfg) {
 plot_by_group <- function(data, cfg, group) {
   group_nm <- rlang::as_name(rlang::enquo(group))
   data %>%
-    mutate(predictor = fct_reorder(predictor, est)) %>%
-    ggplot(aes(x = est, y = predictor, xmin = lo, xmax = hi, colour = {{ group }})) +
+    mutate(
+      row_label = plot_row_label(., group_nm),
+      row_label = fct_reorder(row_label, est)
+    ) %>%
+    ggplot(aes(x = est, y = row_label, xmin = lo, xmax = hi, colour = {{ group }})) +
     forest_layers(cfg) +
     facet_grid(
       rows = vars({{ group }}),
@@ -284,7 +287,7 @@ summarise_forest <- function(
 - **Interday ICC:** `ICCest` on `*_daily.csv` metrics, clustered by `SEQN`
 - **Missingness ICC:** same estimator on `_10h` / `_16h` / `_20h` columns (separate slide sets); `_valid` not plotted
 - **Bias ratio:** `(simulated − valid) / valid`; mean within person across days, then signed mean ± 95% CI across people; drop non-finite values; omit predictors with n < 30
-- **Aggregation:** mean ± 1 SD of predictor-level estimates within ACC family or statistic; matched statistics = `mean`, `peak30`, `p95`, `p99`, `p100`
+- **Aggregation:** mean ± 1 SD of predictor-level estimates within ACC family or statistic; matched statistics display as Mean, P30CAD, P95, P99, Max (internal keys `mean`, `peak30`, `p95`, `p99`, `p100`)
 - **Reference lines:** ICC = 0.8; bias ratio = 0
 - **Family labels:** aligned with ACM (`rfsteps`, `sslsteps`, `ac`, `mims`, `enmo`, `mad`, `svm`)
 
